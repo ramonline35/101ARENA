@@ -21,6 +21,8 @@ var discard_zone: Button
 var live_score: Label
 var steal_button: Button
 var rack_snapshot: Array = []
+var rack_slots: Array = []
+const SLOT_COUNT = 30
 var meld_snapshot: Array = []
 const Rules = preload("res://rules.gd")
 func panel_at(rect: Rect2, color: Color, edge: Color) -> Panel:
@@ -77,6 +79,7 @@ func _ready():
 	meld_surface = HFlowContainer.new()
 	meld_surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(meld_surface)
+	table_view.text = "Henüz açılan per yok"
 	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stock_button = button_at(Rect2(470,340,145,80),"Taş çek",action.bind("Taş çek"))
 	previous_button = button_at(Rect2(625,340,145,80),"Yerden al",action.bind("Yerden al"))
@@ -123,6 +126,7 @@ func _ready():
 	add_child(sound)
 	sound.stream = make_click()
 	game.start()
+	rack_slots.clear()
 	refresh()
 	show_menu()
 func refresh():
@@ -132,7 +136,8 @@ func refresh():
 	stock_button.disabled = busy or game.finished or game.drawn or game.turn != 0
 	previous_button.disabled = stock_button.disabled or game.discards[3].is_empty()
 	discard_zone.disabled = busy or game.finished or not game.drawn or game.turn != 0
-	if rack_snapshot != game.hands[0]:
+	if rack_snapshot != game.hands[0] or rack.get_child_count() == 0:
+		sync_slots()
 		rack_snapshot = game.hands[0].duplicate(true)
 		rebuild_rack()
 	else:
@@ -174,9 +179,10 @@ func action(item):
 		"Yerden al":
 			game.draw_tile(0,true)
 		"Seri diz", "Çift diz":
-			game.hands[0] = preload("res://rack_sort.gd").arrange(game.hands[0],game.joker,item == "Çift diz")
+			arrange_slots(item == "Çift diz")
 		"Diz":
 			game.hands[0].sort_custom(func(a,b): return a.color*20+a.number < b.color*20+b.number)
+			rack_slots.clear()
 		"Seçili taşı at":
 			if game.discard(0,selected):
 				busy = true
@@ -274,15 +280,65 @@ func make_click() -> AudioStreamWAV:
 	return audio
 
 func reorder_tile(from: int, to: int):
-	if busy or from == to or from < 0 or to < 0 or from >= game.hands[0].size() or to >= game.hands[0].size():
+	if to >= 0 and to < game.hands[0].size():
+		var slot = rack_slots.find(to)
+		if slot >= 0:
+			move_to_slot(from,slot)
+
+func move_to_slot(from: int, to: int):
+	if busy or game.finished or from < 0 or from >= game.hands[0].size() or to < 0 or to >= SLOT_COUNT:
 		return
-	var tile = game.hands[0].pop_at(from)
-	game.hands[0].insert(to,tile)
-	group_selection.clear()
-	pending_groups.clear()
-	selected = -1
+	var source = rack_slots.find(from)
+	if source < 0 or source == to:
+		return
+	rack_slots[source] = rack_slots[to]
+	rack_slots[to] = from
 	sound.play()
-	call_deferred("refresh")
+	call_deferred("rebuild_rack")
+
+func sync_slots():
+	var old = rack_slots.duplicate()
+	var used: Array = []
+	rack_slots.resize(SLOT_COUNT)
+	rack_slots.fill(-1)
+	for slot in range(mini(old.size(),SLOT_COUNT)):
+		var index = old[slot]
+		if index < 0 or index >= rack_snapshot.size():
+			continue
+		for i in range(game.hands[0].size()):
+			if i not in used and game.hands[0][i] == rack_snapshot[index]:
+				rack_slots[slot] = i
+				used.append(i)
+				break
+	for i in range(game.hands[0].size()):
+		if i not in used:
+			var free = rack_slots.find(-1)
+			if free >= 0:
+				rack_slots[free] = i
+
+func arrange_slots(pairs: bool):
+	var groups = preload("res://rack_sort.gd").groups(game.hands[0],game.joker,pairs)
+	var ordered: Array = []
+	for group in groups:
+		ordered.append_array(group)
+	game.hands[0] = ordered
+	rack_slots.resize(SLOT_COUNT)
+	rack_slots.fill(-1)
+	var pos := 0
+	var index := 0
+	for group in groups:
+		if pos < 15 and pos + group.size() > 15 and group.size() <= 15 and 30-15 >= ordered.size()-index:
+			pos = 15
+		for tile in group:
+			if pos >= SLOT_COUNT:
+				break
+			rack_slots[pos] = index
+			pos += 1
+			index += 1
+		if SLOT_COUNT-pos > ordered.size()-index:
+			pos += 1
+	rack_snapshot = ordered.duplicate(true)
+	rebuild_rack()
 
 func show_menu():
 	menu = PanelContainer.new()
@@ -370,7 +426,15 @@ func rebuild_rack():
 	for child in rack.get_children():
 		rack.remove_child(child)
 		child.queue_free()
-	for i in range(game.hands[0].size()):
+	for slot in range(SLOT_COUNT):
+		var i = rack_slots[slot]
+		if i < 0:
+			var empty = preload("res://rack_slot.gd").new()
+			empty.custom_minimum_size = Vector2(62,74)
+			empty.arena = self
+			empty.slot_index = slot
+			rack.add_child(empty)
+			continue
 		var t = game.hands[0][i]
 		var b = Button.new()
 		b.text = "★" if t.fake else str(t.number)
@@ -424,8 +488,11 @@ func rebuild_melds():
 func refresh_selection():
 	for i in range(rack.get_child_count()):
 		var b = rack.get_child(i)
-		var active = i in group_selection or i == selected
+		if not b is Button:
+			continue
+		var index = rack_slots[i]
+		var active = index in group_selection or index == selected
 		for group in pending_groups:
-			if i in group:
+			if index in group:
 				active = true
 		b.set_pressed_no_signal(active)
