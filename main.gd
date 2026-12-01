@@ -121,7 +121,7 @@ func _ready():
 		discard_cards.append(card)
 	indicator_card = button_at(Rect2(545,296,58,78),"",func(): pass)
 	indicator_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var score_badge = panel_at(Rect2(210,510,225,30),Color("#38201a"),Color("#d6a54d"))
+	var score_badge = panel_at(Rect2(200,430,225,30),Color("#38201a"),Color("#d6a54d"))
 	score_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var score_skin = score_badge.get_theme_stylebox("panel") as StyleBoxFlat
 	score_skin.shadow_size = 5
@@ -129,7 +129,7 @@ func _ready():
 	score_skin.border_width_top = 2
 	score_skin.border_width_bottom = 4
 	score_skin.set_corner_radius_all(8)
-	live_score = label_at(Rect2(210,510,225,30),"",15)
+	live_score = label_at(Rect2(200,430,225,30),"",15)
 	live_score.add_theme_color_override("font_color",Color("#ffe2a0"))
 	live_score.add_theme_color_override("font_shadow_color",Color("#100509"))
 	live_score.add_theme_constant_override("shadow_offset_y",2)
