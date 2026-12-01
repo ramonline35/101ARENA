@@ -29,6 +29,8 @@ var stock_tap_time := -1000
 var previous_tap_time := -1000
 var drawing_stock := false
 var rival_icons: Array[Label] = []
+var rival_panels: Array[Panel] = []
+var difficulty_picker: OptionButton
 var previous_button: Button
 var meld_surface: HFlowContainer
 var discard_zone: Button
@@ -91,7 +93,7 @@ func _ready():
 	status = label_at(Rect2(265,8,790,46),"",20)
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
 	for rect in [Rect2(1118,240,150,88),Rect2(550,58,180,78),Rect2(12,240,150,88)]:
-		panel_at(rect,Color("#240d10"),Color("#d6a54d"))
+		rival_panels.append(panel_at(rect,Color("#240d10"),Color("#d6a54d")))
 		rival_cards.append(label_at(Rect2(rect.position + Vector2(0,28),rect.size-Vector2(0,28)),"",18))
 		rival_icons.append(label_at(Rect2(rect.position,Vector2(rect.size.x,30)),"●  ▰ ▰ ▰",22))
 	table_view = label_at(Rect2(235,165,810,32),"",19)
@@ -208,6 +210,10 @@ func refresh():
 		render_discard(p)
 	for p in range(1,4):
 		rival_icons[p-1].modulate = Color("#f5d38b") if game.turn == p else Color("#b7c8b9")
+		var skin = rival_panels[p-1].get_theme_stylebox("panel") as StyleBoxFlat
+		skin.border_color = Color("#ffe09a") if game.turn == p else Color("#805b36")
+		skin.shadow_color = Color("#d6a54d88") if game.turn == p else Color("#00000066")
+		skin.shadow_size = 12 if game.turn == p else 4
 	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
 	if meld_snapshot != game.table_groups:
 		meld_snapshot = game.table_groups.duplicate(true)
@@ -264,7 +270,7 @@ func action(item):
 					await get_tree().create_timer(randf_range(1.5,2.5)).timeout
 					if game.finished:
 						break
-					if not game.draw_tile(p) and not game.draw_tile(p,true):
+					if not game.bot_draw(p):
 						game.finish_round(-1)
 						break
 					refresh()
@@ -452,6 +458,12 @@ func show_menu():
 	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	brand.add_theme_font_size_override("font_size",26)
 	stack.add_child(brand)
+	difficulty_picker = OptionButton.new()
+	for level in ["Kolay","Normal","Zor","Profesyonel"]:
+		difficulty_picker.add_item(level)
+	difficulty_picker.select(game.difficulty)
+	difficulty_picker.custom_minimum_size = Vector2(360,48)
+	stack.add_child(difficulty_picker)
 	for mode in ["Klasik Arena","Çılgın Arena"]:
 		var button = Button.new()
 		button.text = mode
@@ -463,6 +475,7 @@ func start_mode(mode):
 	if transitioning:
 		return
 	await fade_screen(true)
+	game.difficulty = difficulty_picker.selected
 	game.crazy_mode = mode == "Çılgın Arena"
 	game.start()
 	menu.queue_free()
@@ -538,6 +551,9 @@ func rebuild_rack():
 		b.add_theme_font_size_override("font_size",29)
 		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 		preload("res://tile_style.gd").apply(b,Color.GOLD if t.fake else colors[t.color])
+		if not t.fake and t.color == game.joker.color and t.number == game.joker.number:
+			b.add_theme_color_override("font_shadow_color",Color("#d6a54d"))
+			b.add_theme_constant_override("shadow_offset_y",2)
 		b.toggle_mode = true
 		b.button_pressed = i in group_selection or i == selected
 		for group in pending_groups:
@@ -813,7 +829,11 @@ func render_discard(p: int):
 		if i == pile.size()-1:
 			face.modulate.a = 0.0
 			var tween = create_tween()
+			var landing = face.position
+			face.position += Vector2(0,-14)
+			tween.set_parallel(true)
 			tween.tween_property(face,"modulate:a",1.0,0.25)
+			tween.tween_property(face,"position",landing,0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func show_results():
 	if not game.finished or is_instance_valid(result_panel):
