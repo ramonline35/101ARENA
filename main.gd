@@ -110,12 +110,12 @@ func _ready():
 	stock_button.text = ""
 	previous_button = button_at(Rect2(625,330,145,90),"Yerden al",action.bind("Yerden al"))
 	previous_button.hide()
-	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
+	discard_zone = button_at(Rect2(1090,630,175,65),"Taş at",action.bind("Seçili taşı at"))
 	discard_zone.set_script(preload("res://discard_drop.gd"))
 	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,443,850,25),"",16)
 	turn_hint = label_at(Rect2(230,300,820,30),"",20)
-	for rect in [Rect2(985,340,80,70),Rect2(1025,240,70,65),Rect2(745,75,70,65),Rect2(185,240,70,65)]:
+	for rect in [Rect2(1110,550,80,70),Rect2(1160,340,70,65),Rect2(755,75,70,65),Rect2(35,340,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
 	indicator_card = button_at(Rect2(390,335,58,78),"",func(): pass)
