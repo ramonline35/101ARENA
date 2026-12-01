@@ -116,7 +116,7 @@ func _ready():
 	rack = GridContainer.new()
 	rack.position = Vector2(145,550)
 	rack.columns = 15
-	rack.add_theme_constant_override("h_separation",4)
+	rack.add_theme_constant_override("h_separation",14)
 	rack.add_theme_constant_override("v_separation",4)
 	add_child(rack)
 	button_at(Rect2(10,545,100,45),"Seri diz",action.bind("Seri diz"))
@@ -130,7 +130,6 @@ func _ready():
 	refresh()
 	show_menu()
 func refresh():
-	update_live_score()
 	steal_button.visible = game.crazy_mode
 	target_picker.visible = game.crazy_mode
 	stock_button.disabled = busy or game.finished or game.drawn or game.turn != 0
@@ -142,6 +141,7 @@ func refresh():
 		rebuild_rack()
 	else:
 		refresh_selection()
+	update_live_score()
 	for p in range(1,4):
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
 	stock_button.text = "Taş çek\n%d kaldı" % game.stock.size()
@@ -253,7 +253,12 @@ func opening_action(item):
 			group_selection.clear()
 			opening_label.text = "%d grup hazır." % pending_groups.size()
 		"101 aç", "Çift aç":
-			if game.open_hand(0,pending_groups,item == "Çift aç"):
+			var opening = pending_groups.duplicate()
+			if opening.is_empty():
+				for group in visible_groups():
+					if (group.size() == 2) == (item == "Çift aç"):
+						opening.append(group)
+			if game.open_hand(0,opening,item == "Çift aç"):
 				opening_label.text = "El açıldı!"
 				pending_groups.clear()
 				group_selection.clear()
@@ -295,6 +300,7 @@ func move_to_slot(from: int, to: int):
 	rack_slots[to] = from
 	sound.play()
 	call_deferred("rebuild_rack")
+	update_live_score()
 
 func sync_slots():
 	var old = rack_slots.duplicate()
@@ -402,6 +408,8 @@ func update_live_score():
 	var total := 0
 	var pairs := 0
 	var groups: Array = pending_groups.duplicate()
+	if groups.is_empty() and group_selection.is_empty():
+		groups = visible_groups()
 	if not group_selection.is_empty():
 		var overlaps := false
 		for group in pending_groups:
@@ -430,7 +438,7 @@ func rebuild_rack():
 		var i = rack_slots[slot]
 		if i < 0:
 			var empty = preload("res://rack_slot.gd").new()
-			empty.custom_minimum_size = Vector2(62,74)
+			empty.custom_minimum_size = Vector2(52,74)
 			empty.arena = self
 			empty.slot_index = slot
 			rack.add_child(empty)
@@ -438,8 +446,8 @@ func rebuild_rack():
 		var t = game.hands[0][i]
 		var b = Button.new()
 		b.text = "★" if t.fake else str(t.number)
-		b.custom_minimum_size = Vector2(62,74)
-		b.add_theme_font_size_override("font_size",32)
+		b.custom_minimum_size = Vector2(52,74)
+		b.add_theme_font_size_override("font_size",29)
 		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 		preload("res://tile_style.gd").apply(b,Color.GOLD if t.fake else colors[t.color])
 		b.toggle_mode = true
@@ -496,3 +504,22 @@ func refresh_selection():
 			if index in group:
 				active = true
 		b.set_pressed_no_signal(active)
+
+func visible_groups() -> Array:
+	var groups: Array = []
+	var current: Array = []
+	for slot in range(rack_slots.size()):
+		if slot == 15 or rack_slots[slot] < 0:
+			append_valid_run(groups,current)
+			current = []
+		if rack_slots[slot] >= 0 and rack_slots[slot] < game.hands[0].size():
+			current.append(rack_slots[slot])
+	append_valid_run(groups,current)
+	return groups
+
+func append_valid_run(groups: Array,run: Array):
+	var tiles: Array = []
+	for index in run:
+		tiles.append(game.hands[0][index])
+	if valid_group(tiles):
+		groups.append(run.duplicate())
