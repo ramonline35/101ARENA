@@ -4,6 +4,9 @@ var rack: GridContainer
 var status: Label
 var selected := -1
 var busy := false
+var group_selection: Array = []
+var pending_groups: Array = []
+var opening_label: Label
 func _ready():
 	var bg = ColorRect.new()
 	bg.color = Color("#103b34")
@@ -29,6 +32,16 @@ func _ready():
 		b.custom_minimum_size = Vector2(190,65)
 		b.pressed.connect(action.bind(item))
 		actions.add_child(b)
+	var opening_actions = HBoxContainer.new()
+	panel.add_child(opening_actions)
+	for item in ["Per ekle","101 aç","Çift aç","Temizle"]:
+		var b = Button.new()
+		b.text = item
+		b.custom_minimum_size = Vector2(160,48)
+		b.pressed.connect(opening_action.bind(item))
+		opening_actions.add_child(b)
+	opening_label = Label.new()
+	panel.add_child(opening_label)
 	rack = GridContainer.new()
 	rack.columns = 11
 	panel.add_child(rack)
@@ -47,16 +60,26 @@ func refresh():
 		var colors = [Color("#ff7777"),Color("#8fcaff"),Color("#ffdc75"),Color.WHITE]
 		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
 		b.toggle_mode = true
-		b.button_pressed = i == selected
+		b.button_pressed = i in group_selection or i == selected
+		for group in pending_groups:
+			if i in group:
+				b.button_pressed = true
 		b.pressed.connect(select_tile.bind(i))
 		rack.add_child(b)
 	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
 func select_tile(i):
 	selected = i
+	if i in group_selection:
+		group_selection.erase(i)
+	else:
+		group_selection.append(i)
 	refresh()
 func action(item):
 	if busy:
 		return
+	group_selection.clear()
+	pending_groups.clear()
+	opening_label.text = ""
 	match item:
 		"Yeni oyun":
 			game.start()
@@ -78,4 +101,35 @@ func action(item):
 					game.discard(p,randi_range(0,game.hands[p].size()-1))
 				busy = false
 	selected = -1
+	refresh()
+
+func opening_action(item):
+	if busy or game.turn != 0:
+		return
+	match item:
+		"Per ekle":
+			if group_selection.size() < 2:
+				opening_label.text = "En az iki taş seçin."
+				return
+			for group in pending_groups:
+				for index in group_selection:
+					if index in group:
+						opening_label.text = "Bir taş iki grupta kullanılamaz."
+						return
+			pending_groups.append(group_selection.duplicate())
+			group_selection.clear()
+			opening_label.text = "%d grup hazır." % pending_groups.size()
+		"101 aç", "Çift aç":
+			if game.open_hand(0,pending_groups,item == "Çift aç"):
+				opening_label.text = "El açıldı!"
+				pending_groups.clear()
+				group_selection.clear()
+				selected = -1
+			else:
+				opening_label.text = "Geçersiz gruplar veya yetersiz açılış puanı."
+		"Temizle":
+			pending_groups.clear()
+			group_selection.clear()
+			selected = -1
+			opening_label.text = ""
 	refresh()
