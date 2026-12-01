@@ -62,7 +62,8 @@ func _ready():
 	var art = preload("res://table_art.gd").new()
 	add_child(art)
 
-	label_at(Rect2(20,8,240,46),"101 ARENA",30)
+	label_at(Rect2(20,4,240,28),"101 ARENA",27)
+	label_at(Rect2(20,31,240,23),"15 LABS GAMES  ☪",15)
 	status = label_at(Rect2(265,8,790,46),"",20)
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
 	for rect in [Rect2(45,205,160,105),Rect2(550,85,180,85),Rect2(1075,205,160,105)]:
@@ -104,6 +105,9 @@ func _ready():
 	wooden_rack.texture = preload("res://rack_wood.svg")
 	wooden_rack.position = Vector2(115,540)
 	wooden_rack.size = Vector2(1050,170)
+	var wood_material = ShaderMaterial.new()
+	wood_material.shader = preload("res://wood_real.gdshader")
+	wooden_rack.material = wood_material
 	wooden_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wooden_rack)
 	rack = GridContainer.new()
