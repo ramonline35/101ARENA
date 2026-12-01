@@ -8,6 +8,8 @@ var turn := 0
 var drawn := true
 var finished := false
 var crazy_mode := false
+var caught := false
+var penalties: Array = [0,0,0,0]
 var stolen: Array = [false,false,false,false]
 var winner := -1
 var scores: Array = [0,0,0,0]
@@ -16,6 +18,8 @@ var table_groups: Array = [[],[],[],[]]
 const Rules = preload("res://rules.gd")
 func start():
 	stock.clear()
+	caught = false
+	penalties = [0,0,0,0]
 	stolen = [false,false,false,false]
 	finished = false
 	winner = -1
@@ -103,6 +107,7 @@ func finish_round(p: int):
 			for t in hands[i]:
 				var e = Rules.effective(t,joker)
 				scores[i] += 101 if e.wild else e.number
+		scores[i] += penalties[i]
 
 func bot_discard(p: int) -> int:
 	var hand: Array = hands[p]
@@ -134,6 +139,11 @@ func steal_tile(p: int, target: int, give_index: int) -> bool:
 		return false
 	if stolen[p] or give_index < 0 or give_index >= hands[p].size() or hands[target].is_empty():
 		return false
+	caught = randf() < 0.25
+	if caught:
+		stolen[p] = true
+		penalties[p] += 50
+		return true
 	var index = randi_range(0,hands[target].size()-1)
 	var temp = hands[p][give_index]
 	hands[p][give_index] = hands[target][index]
