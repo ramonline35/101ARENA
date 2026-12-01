@@ -97,14 +97,14 @@ func _ready():
 	table_view = label_at(Rect2(235,165,810,32),"",19)
 	var scroll = ScrollContainer.new()
 	scroll.position = Vector2(220,210)
-	scroll.size = Vector2(840,120)
+	scroll.size = Vector2(840,78)
 	add_child(scroll)
 	meld_surface = HFlowContainer.new()
 	meld_surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(meld_surface)
 	table_view.text = "Henüz açılan per yok"
 	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stock_button = button_at(Rect2(460,330,155,90),"Taş çek",stock_tapped)
+	stock_button = button_at(Rect2(615,290,155,90),"",stock_tapped)
 	stock_button.set_script(preload("res://stock_drag.gd"))
 	stock_button.set("arena",self)
 	stock_button.text = ""
@@ -115,13 +115,13 @@ func _ready():
 	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,443,850,25),"",16)
 	turn_hint = label_at(Rect2(230,300,820,30),"",20)
+	turn_hint.hide()
 	for rect in [Rect2(1110,465,80,70),Rect2(1110,150,70,65),Rect2(95,150,70,65),Rect2(95,465,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
-	indicator_card = button_at(Rect2(390,335,58,78),"",func(): pass)
+	indicator_card = button_at(Rect2(545,296,58,78),"",func(): pass)
 	indicator_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label_at(Rect2(375,310,88,20),"Gösterge",14)
-	live_score = label_at(Rect2(190,340,185,75),"",20)
+	live_score = label_at(Rect2(190,380,185,75),"",20)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(180,425)
 	target_picker.size = Vector2(145,38)
@@ -235,7 +235,7 @@ func action(item):
 			await fade_screen(false)
 		"Taş çek":
 			if not game.draw_tile(0):
-				opening_label.text = "Şu anda taş çekemezsiniz."
+				opening_label.text = ""
 		"Yerden al":
 			if not game.draw_tile(0,true):
 				opening_label.text = "Alınabilecek taş yok veya zaten taş çektiniz."
@@ -271,7 +271,7 @@ func action(item):
 				if not game.finished and game.stock.is_empty():
 					game.finish_round(-1)
 			else:
-				opening_label.text = "Atmak için önce ıstakadan bir taş seçin."
+				opening_label.text = ""
 	selected = -1
 	refresh()
 
@@ -704,7 +704,7 @@ func stock_tapped():
 		draw_stock_to_slot()
 	else:
 		stock_tap_time = now
-		turn_hint.text = "Taşı sürükleyin veya çift dokunun."
+		turn_hint.text = ""
 
 func draw_stock_to_slot(slot: int = -1, previous: bool = false):
 	if not (can_draw_previous() if previous else can_draw_stock()):
@@ -761,7 +761,7 @@ func render_stock():
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stock_button.add_child(back)
 	var count = Label.new()
-	count.text = "Taş çek · %d" % game.stock.size()
+	count.text = str(game.stock.size())
 	count.position = Vector2(0,61)
 	count.size = Vector2(155,24)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -871,4 +871,4 @@ func discard_tapped():
 		draw_stock_to_slot(-1,true)
 	else:
 		previous_tap_time = now
-		turn_hint.text = "Son atılan taşı sürükleyin veya çift dokunun."
+		turn_hint.text = ""
