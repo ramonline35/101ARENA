@@ -1,6 +1,9 @@
 extends Control
 var game = preload("res://engine.gd").new()
 var rack: GridContainer
+var layout_rects: Dictionary = {}
+var layout_art: Node2D
+var layout_background: Panel
 var status: Label
 var selected := -1
 var busy := false
@@ -65,9 +68,10 @@ func button_at(rect: Rect2, value: String, callback: Callable) -> Button:
 	return b
 
 func _ready():
-	panel_at(Rect2(0,0,1280,720),Color("#101b19"),Color("#101b19"))
+	layout_background = panel_at(Rect2(0,0,1280,720),Color("#101b19"),Color("#101b19"))
 	var art = preload("res://table_art.gd").new()
 	add_child(art)
+	layout_art = art
 
 	label_at(Rect2(20,4,240,28),"101 ARENA",27)
 	label_at(Rect2(20,31,240,23),"15 LABS GAMES  ☪",15)
@@ -136,6 +140,11 @@ func _ready():
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
+	for child in get_children():
+		if child is Control:
+			layout_rects[child] = Rect2(child.position,child.size)
+	get_viewport().size_changed.connect(adapt_layout)
+	adapt_layout()
 	game.start()
 	rack_slots.clear()
 	refresh()
@@ -379,11 +388,11 @@ func arrange_slots(pairs: bool):
 
 func show_menu():
 	menu = PanelContainer.new()
-	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var style = StyleBoxFlat.new()
 	style.bg_color = Color("#321018")
 	menu.add_theme_stylebox_override("panel",style)
 	add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center = CenterContainer.new()
 	menu.add_child(center)
 	var stack = VBoxContainer.new()
@@ -622,3 +631,27 @@ func play_intro():
 	center.queue_free()
 	await fade_screen(false)
 	transition_layer.color = Color.BLACK
+
+func adapt_layout():
+	var extent = get_viewport_rect().size
+	var extra = extent - Vector2(1280,720)
+	for child in layout_rects:
+		if not is_instance_valid(child):
+			continue
+		var original: Rect2 = layout_rects[child]
+		if child == layout_background:
+			child.position = Vector2.ZERO
+			child.size = extent
+		elif child == rack:
+			child.position = original.position + Vector2(extra.x * 0.5,extra.y)
+		elif child is TextureRect:
+			child.position = original.position + Vector2(0,extra.y)
+			child.size = original.size + Vector2(extra.x,0)
+		else:
+			var center = original.get_center()
+			var horizontal = clampf((center.x-100.0)/1080.0,0.0,1.0)
+			var vertical = clampf((center.y-30.0)/660.0,0.0,1.0)
+			child.position = original.position + Vector2(extra.x*horizontal,extra.y*vertical)
+	if is_instance_valid(layout_art):
+		layout_art.set("extra",extra)
+		layout_art.queue_redraw()
