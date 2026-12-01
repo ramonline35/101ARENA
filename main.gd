@@ -105,6 +105,7 @@ func _ready():
 			steal_button = control
 		x += 137
 	var wooden_rack = TextureRect.new()
+	wooden_rack.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wooden_rack.texture = preload("res://rack_wood.svg")
 	wooden_rack.position = Vector2(115,540)
 	wooden_rack.size = Vector2(1050,170)
