@@ -18,6 +18,9 @@ var stock_button: Button
 var previous_button: Button
 var meld_surface: HFlowContainer
 var discard_zone: Button
+var live_score: Label
+var steal_button: Button
+const Rules = preload("res://rules.gd")
 func panel_at(rect: Rect2, color: Color, edge: Color) -> Panel:
 	var p = Panel.new()
 	p.position = rect.position
@@ -78,6 +81,7 @@ func _ready():
 	discard_zone.set_script(preload("res://discard_drop.gd"))
 	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,425,850,36),"",18)
+	live_score = label_at(Rect2(45,340,390,75),"",20)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(45,470)
 	target_picker.size = Vector2(145,38)
@@ -90,7 +94,9 @@ func _ready():
 	add_child(meld_picker)
 	var x = 200
 	for item in ["Per ekle","101 aç","Çift aç","Temizle","Taş çal","Taş işle"]:
-		button_at(Rect2(x,470,130,38),item,opening_action.bind(item))
+		var control = button_at(Rect2(x,470,130,38),item,opening_action.bind(item))
+		if item == "Taş çal":
+			steal_button = control
 		x += 137
 	panel_at(Rect2(115,540,1050,170),Color("#754322"),Color("#bf8b50"))
 	rack = GridContainer.new()
@@ -107,6 +113,12 @@ func _ready():
 	refresh()
 	show_menu()
 func refresh():
+	update_live_score()
+	steal_button.visible = game.crazy_mode
+	target_picker.visible = game.crazy_mode
+	stock_button.disabled = busy or game.finished or game.drawn or game.turn != 0
+	previous_button.disabled = stock_button.disabled or game.discards[3].is_empty()
+	discard_zone.disabled = busy or game.finished or not game.drawn or game.turn != 0
 	for child in rack.get_children():
 		rack.remove_child(child)
 		child.queue_free()
@@ -132,6 +144,8 @@ func refresh():
 		b.add_theme_font_size_override("font_size",32)
 		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
+		b.add_theme_color_override("font_pressed_color",Color("#222222"))
+		b.add_theme_color_override("font_hover_color",Color.GOLD if t.fake else colors[t.color])
 		b.toggle_mode = true
 		b.button_pressed = i in group_selection or i == selected
 		for group in pending_groups:
@@ -186,6 +200,7 @@ func select_tile(i):
 	selected = i
 	if i in group_selection:
 		group_selection.erase(i)
+		selected = -1
 	else:
 		group_selection.append(i)
 	refresh()
@@ -263,7 +278,14 @@ func opening_action(item):
 					if index in group:
 						opening_label.text = "Bir taş iki grupta kullanılamaz."
 						return
+			var chosen: Array = []
+			for index in group_selection:
+				chosen.append(game.hands[0][index])
+			if not valid_group(chosen):
+				opening_label.text = "Bu taşlar geçerli seri veya çift değil."
+				return
 			pending_groups.append(group_selection.duplicate())
+			selected = -1
 			group_selection.clear()
 			opening_label.text = "%d grup hazır." % pending_groups.size()
 		"101 aç", "Çift aç":
@@ -350,3 +372,32 @@ func drop_discard(index: int):
 		return
 	selected = index
 	action("Seçili taşı at")
+
+func valid_group(tiles: Array) -> bool:
+	if tiles.size() == 2:
+		return Rules.pair_valid(tiles[0],tiles[1],game.joker)
+	return Rules.meld_score(tiles,game.joker) >= 0
+
+func update_live_score():
+	var total := 0
+	var pairs := 0
+	var groups: Array = pending_groups.duplicate()
+	if not group_selection.is_empty():
+		var overlaps := false
+		for group in pending_groups:
+			for index in group_selection:
+				if index in group:
+					overlaps = true
+		if not overlaps:
+			groups.append(group_selection)
+	for group in groups:
+		var tiles: Array = []
+		for index in group:
+			if index >= 0 and index < game.hands[0].size():
+				tiles.append(game.hands[0][index])
+		if tiles.size() == 2:
+			if Rules.pair_valid(tiles[0],tiles[1],game.joker):
+				pairs += 1
+		else:
+			total += maxi(0,Rules.meld_score(tiles,game.joker))
+	live_score.text = "El açıldı" if game.opened[0] else "Seri: %d / 101  •  Eksik: %d\nÇift: %d / 5" % [total,maxi(0,101-total),pairs]
