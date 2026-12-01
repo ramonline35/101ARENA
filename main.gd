@@ -16,6 +16,8 @@ var sound: AudioStreamPlayer
 var rival_cards: Array[Label] = []
 var stock_button: Button
 var previous_button: Button
+var meld_surface: HFlowContainer
+var discard_zone: Button
 func panel_at(rect: Rect2, color: Color, edge: Color) -> Panel:
 	var p = Panel.new()
 	p.position = rect.position
@@ -52,19 +54,29 @@ func button_at(rect: Rect2, value: String, callback: Callable) -> Button:
 
 func _ready():
 	panel_at(Rect2(0,0,1280,720),Color("#101b19"),Color("#101b19"))
-	panel_at(Rect2(18,64,1244,465),Color("#754522"),Color("#b27b42"))
-	panel_at(Rect2(35,81,1210,430),Color("#205c43"),Color("#123b2c"))
+	var art = preload("res://table_art.gd").new()
+	add_child(art)
+
 	label_at(Rect2(20,8,240,46),"101 ARENA",30)
 	status = label_at(Rect2(265,8,790,46),"",20)
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
 	for rect in [Rect2(45,205,160,105),Rect2(550,85,180,85),Rect2(1075,205,160,105)]:
 		panel_at(rect,Color("#14382c"),Color("#9c8553"))
 		rival_cards.append(label_at(rect,"",20))
-	table_view = label_at(Rect2(235,185,810,140),"",19)
+	table_view = label_at(Rect2(235,175,810,32),"",19)
+	var scroll = ScrollContainer.new()
+	scroll.position = Vector2(220,210)
+	scroll.size = Vector2(840,120)
+	add_child(scroll)
+	meld_surface = HFlowContainer.new()
+	meld_surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(meld_surface)
 	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stock_button = button_at(Rect2(470,340,145,80),"Taş çek",action.bind("Taş çek"))
 	previous_button = button_at(Rect2(625,340,145,80),"Yerden al",action.bind("Yerden al"))
-	button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
+	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
+	discard_zone.set_script(preload("res://discard_drop.gd"))
+	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,425,850,36),"",18)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(45,470)
@@ -134,6 +146,9 @@ func refresh():
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
 	stock_button.text = "Taş çek\n%d kaldı" % game.stock.size()
 	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
+	for child in meld_surface.get_children():
+		meld_surface.remove_child(child)
+		child.queue_free()
 	var lines: Array[String] = []
 	meld_picker.clear()
 	for owner in range(4):
@@ -143,7 +158,23 @@ func refresh():
 				names.append(str(t.number))
 			meld_picker.add_item("%d: %s" % [owner+1,"-".join(names)],owner*100+g)
 			lines.append("["+" ".join(names)+"]")
-	table_view.text = "Açılan perler: " + ("  ".join(lines) if not lines.is_empty() else "Henüz açılmadı")
+			var group_box = HBoxContainer.new()
+			group_box.add_theme_constant_override("separation",2)
+			meld_surface.add_child(group_box)
+			for t in game.table_groups[owner][g]:
+				var tile = Button.new()
+				tile.text = "★" if t.fake else str(t.number)
+				tile.custom_minimum_size = Vector2(30,42)
+				var face = StyleBoxFlat.new()
+				face.bg_color = Color("#f4e7cd")
+				face.set_corner_radius_all(4)
+				tile.add_theme_stylebox_override("normal",face)
+				tile.add_theme_stylebox_override("hover",face)
+				var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+				tile.add_theme_color_override("font_color",Color("#a76b00") if t.fake else palette[t.color])
+				tile.pressed.connect(process_meld.bind(owner,g))
+				group_box.add_child(tile)
+	table_view.text = "Açılan perler" if not lines.is_empty() else "Henüz açılan per yok"
 	if game.finished:
 		status.text = "Taşlar tükendi | Puanlar: %s" % str(game.scores) if game.winner < 0 else "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
@@ -180,6 +211,8 @@ func action(item):
 				refresh()
 				for p in range(1,4):
 					await get_tree().create_timer(0.35).timeout
+					if game.finished:
+						break
 					if not game.draw_tile(p):
 						game.finish_round(-1)
 						break
@@ -300,3 +333,20 @@ func start_mode(mode):
 	game.start()
 	menu.queue_free()
 	refresh()
+
+func process_meld(owner: int, group: int):
+	if busy:
+		return
+	if game.add_to_meld(0,owner,group,selected):
+		selected = -1
+		group_selection.clear()
+		pending_groups.clear()
+		sound.play()
+		opening_label.text = "Taş işlendi."
+		call_deferred("refresh")
+
+func drop_discard(index: int):
+	if busy:
+		return
+	selected = index
+	action("Seçili taşı at")
