@@ -23,6 +23,8 @@ var stock_button: Button
 var turn_hint: Label
 var discard_cards: Array[Label] = []
 var indicator_card: Button
+var result_panel: PanelContainer
+var pile_signatures: Array = [[],[],[],[]]
 var stock_tap_time := -1000
 var drawing_stock := false
 var rival_icons: Array[Label] = []
@@ -104,6 +106,7 @@ func _ready():
 	stock_button = button_at(Rect2(460,330,155,90),"Taş çek",stock_tapped)
 	stock_button.set_script(preload("res://stock_drag.gd"))
 	stock_button.set("arena",self)
+	stock_button.text = ""
 	previous_button = button_at(Rect2(625,330,145,90),"Yerden al",action.bind("Yerden al"))
 	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
 	discard_zone.set_script(preload("res://discard_drop.gd"))
@@ -180,7 +183,7 @@ func refresh():
 	update_live_score()
 	for p in range(1,4):
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
-	stock_button.text = "▥ ▥ ▥\n▥ ▥ ▥\nTaş çek · %d" % game.stock.size()
+	render_stock()
 	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 	indicator_card.text = str(game.indicator.number)
 	preload("res://tile_style.gd").apply(indicator_card,palette[game.indicator.color])
@@ -189,12 +192,7 @@ func refresh():
 	turn_hint.text = "El tamamlandı" if game.finished else ("Rakip oynuyor…" if busy or game.turn != 0 else ("Sıra sizde: Bir taş seçip atın." if game.drawn else "Sıra sizde: Ortadan veya soldan taş çekin."))
 	turn_hint.modulate = Color("#f5d38b") if game.turn == 0 else Color.WHITE
 	for p in range(4):
-		var pile = game.discards[p]
-		discard_cards[p].text = "□\nAtılan" if pile.is_empty() else "▣\n"+("★" if pile.back().fake else str(pile.back().number))
-		discard_cards[p].modulate = Color.WHITE
-		if not pile.is_empty():
-			var t = pile.back()
-			discard_cards[p].modulate = Color.WHITE if t.fake else [Color("#ff7777"),Color("#83baff"),Color("#ffd17a"),Color("#dddddd")][t.color]
+		render_discard(p)
 	for p in range(1,4):
 		rival_icons[p-1].modulate = Color("#f5d38b") if game.turn == p else Color("#b7c8b9")
 	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
@@ -202,6 +200,7 @@ func refresh():
 		meld_snapshot = game.table_groups.duplicate(true)
 		rebuild_melds()
 	if game.finished:
+		call_deferred("show_results")
 		status.text = "Taşlar tükendi | Puanlar: %s" % str(game.scores) if game.winner < 0 else "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
 	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
@@ -249,20 +248,26 @@ func action(item):
 				selected = -1
 				refresh()
 				for p in range(1,4):
-					await get_tree().create_timer(0.35).timeout
+					await get_tree().create_timer(randf_range(1.5,2.5)).timeout
 					if game.finished:
 						break
 					if not game.draw_tile(p) and not game.draw_tile(p,true):
 						game.finish_round(-1)
 						break
+					refresh()
+					await get_tree().create_timer(0.55).timeout
 					game.bot_open(p)
 					game.bot_process_melds(p)
+					refresh()
+					await get_tree().create_timer(0.65).timeout
 					game.discard(p,game.bot_discard(p))
 					sound.play()
 					refresh()
 					if game.finished:
 						break
 				busy = false
+				if not game.finished and game.stock.is_empty():
+					game.finish_round(-1)
 			else:
 				opening_label.text = "Atmak için önce ıstakadan bir taş seçin."
 	selected = -1
@@ -532,6 +537,7 @@ func rebuild_rack():
 		b.set("tile_index",i)
 
 func rebuild_melds():
+	var delay := 0.0
 	for child in meld_surface.get_children():
 		meld_surface.remove_child(child)
 		child.queue_free()
@@ -561,6 +567,11 @@ func rebuild_melds():
 				preload("res://tile_style.gd").apply(tile,Color("#a76b00") if t.fake else palette[t.color])
 				tile.pressed.connect(process_meld.bind(owner,g))
 				group_box.add_child(tile)
+				tile.modulate.a = 0.0
+				var reveal = create_tween()
+				reveal.tween_interval(delay)
+				reveal.tween_property(tile,"modulate:a",1.0,0.12)
+				delay += 0.09
 	table_view.text = "Açılan perler" if not lines.is_empty() else "Henüz açılan per yok"
 
 func refresh_selection():
@@ -729,3 +740,113 @@ func draw_stock_to_slot(slot: int = -1):
 	drawing_stock = false
 	sound.play()
 	refresh()
+
+func render_stock():
+	for child in stock_button.get_children():
+		stock_button.remove_child(child)
+		child.queue_free()
+	stock_button.text = ""
+	for i in range(mini(game.stock.size(),8)):
+		var back = Panel.new()
+		var skin = StyleBoxFlat.new()
+		skin.bg_color = Color("#b78a53")
+		skin.border_color = Color("#f1d49a")
+		skin.set_border_width_all(2)
+		skin.set_corner_radius_all(4)
+		back.add_theme_stylebox_override("panel",skin)
+		back.position = Vector2(25+(i%4)*25,8+int(i/4)*17)
+		back.size = Vector2(23,32)
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stock_button.add_child(back)
+	var count = Label.new()
+	count.text = "Taş çek · %d" % game.stock.size()
+	count.position = Vector2(0,61)
+	count.size = Vector2(155,24)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_button.add_child(count)
+
+func render_discard(p: int):
+	var pile = game.discards[p]
+	var card = discard_cards[p]
+	if pile_signatures[p] == pile and card.get_child_count() > 0:
+		return
+	pile_signatures[p] = pile.duplicate(true)
+	for child in card.get_children():
+		card.remove_child(child)
+		child.queue_free()
+	card.text = ""
+	card.modulate = Color.WHITE
+	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+	if pile.is_empty():
+		card.text = "□"
+		return
+	var start = maxi(0,pile.size()-5)
+	for i in range(start,pile.size()):
+		var t = pile[i]
+		var face = Button.new()
+		face.text = "★" if t.fake else str(t.number)
+		face.size = Vector2(36,49)
+		face.position = Vector2((i-start)*5,(i-start)*3)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preload("res://tile_style.gd").apply(face,Color.GOLD if t.fake else palette[t.color])
+		card.add_child(face)
+		if i == pile.size()-1:
+			face.modulate.a = 0.0
+			var tween = create_tween()
+			tween.tween_property(face,"modulate:a",1.0,0.25)
+
+func show_results():
+	if not game.finished or is_instance_valid(result_panel):
+		return
+	result_panel = PanelContainer.new()
+	var skin = StyleBoxFlat.new()
+	skin.bg_color = Color("#210b10")
+	skin.border_color = Color("#d6a54d")
+	skin.set_border_width_all(3)
+	result_panel.add_theme_stylebox_override("panel",skin)
+	add_child(result_panel)
+	result_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center = CenterContainer.new()
+	result_panel.add_child(center)
+	var stack = VBoxContainer.new()
+	stack.custom_minimum_size = Vector2(420,0)
+	stack.add_theme_constant_override("separation",12)
+	center.add_child(stack)
+	var heading = Label.new()
+	heading.text = "EL SONU • PUAN TABLOSU"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size",32)
+	stack.add_child(heading)
+	var names = ["Siz","Mert","Deniz","Efe"]
+	var winner = Label.new()
+	winner.text = "Taşlar tükendi" if game.winner < 0 else "Kazanan: "+names[game.winner]
+	stack.add_child(winner)
+	for p in range(4):
+		var line = Label.new()
+		line.text = "%s     %d puan" % [names[p],game.scores[p]]
+		line.add_theme_font_size_override("font_size",24)
+		stack.add_child(line)
+	for title in ["Yeni oyun","Ana menü","Çıkış"]:
+		var btn = Button.new()
+		btn.text = title
+		btn.custom_minimum_size = Vector2(420,48)
+		btn.pressed.connect(result_action.bind(title))
+		stack.add_child(btn)
+	result_panel.modulate.a = 0.0
+	create_tween().tween_property(result_panel,"modulate:a",1.0,0.35)
+
+func result_action(title: String):
+	if title == "Çıkış":
+		get_tree().quit()
+		return
+	result_panel.queue_free()
+	result_panel = null
+	game.start()
+	rack_slots.clear()
+	selected = -1
+	group_selection.clear()
+	pending_groups.clear()
+	refresh()
+	if title == "Ana menü":
+		show_menu()
