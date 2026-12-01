@@ -598,11 +598,12 @@ func play_intro():
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
 	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	transition_layer.add_child(brand)
-	var mark = Label.new()
-	mark.text = "☪"
-	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.add_theme_font_size_override("font_size",150)
-	mark.add_theme_color_override("font_color",Color("#f5e3bb"))
+	var mark = TextureRect.new()
+	mark.texture = preload("res://crescent_star.svg")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(300,200)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand.add_child(mark)
 	var wordmark = Label.new()
 	wordmark.text = "15 LABS GAMES"
