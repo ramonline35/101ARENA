@@ -7,6 +7,8 @@ var joker: Dictionary
 var turn := 0
 var drawn := true
 var finished := false
+var crazy_mode := false
+var stolen: Array = [false,false,false,false]
 var winner := -1
 var scores: Array = [0,0,0,0]
 var opened: Array = [false,false,false,false]
@@ -14,6 +16,7 @@ var table_groups: Array = [[],[],[],[]]
 const Rules = preload("res://rules.gd")
 func start():
 	stock.clear()
+	stolen = [false,false,false,false]
 	finished = false
 	winner = -1
 	scores = [0,0,0,0]
@@ -125,3 +128,53 @@ func bot_discard(p: int) -> int:
 			lowest = value
 			best = i
 	return best
+
+func steal_tile(p: int, target: int, give_index: int) -> bool:
+	if not crazy_mode or finished or p != turn or not drawn or p < 0 or p > 3 or target < 0 or target > 3 or target == p:
+		return false
+	if stolen[p] or give_index < 0 or give_index >= hands[p].size() or hands[target].is_empty():
+		return false
+	var index = randi_range(0,hands[target].size()-1)
+	var temp = hands[p][give_index]
+	hands[p][give_index] = hands[target][index]
+	hands[target][index] = temp
+	stolen[p] = true
+	return true
+
+func bot_open(p: int) -> bool:
+	if opened[p] or not drawn or turn != p:
+		return false
+	var available: Array = range(hands[p].size())
+	var groups: Array = []
+	while available.size() >= 3:
+		var best: Array = []
+		var score := 0
+		for a in range(available.size()-2):
+			for b in range(a+1,available.size()-1):
+				for d in range(b+1,available.size()):
+					var indices = [available[a],available[b],available[d]]
+					var points = Rules.meld_score([hands[p][indices[0]],hands[p][indices[1]],hands[p][indices[2]]],joker)
+					if points > score:
+						score = points
+						best = indices
+		if best.is_empty() or available.size() <= 3:
+			break
+		groups.append(best)
+		for index in best:
+			available.erase(index)
+	return open_hand(p,groups)
+
+func add_to_meld(p: int, owner: int, group_index: int, tile_index: int) -> bool:
+	if finished or p != turn or not drawn or not opened[p] or hands[p].size() <= 1:
+		return false
+	if owner < 0 or owner > 3 or group_index < 0 or group_index >= table_groups[owner].size() or tile_index < 0 or tile_index >= hands[p].size():
+		return false
+	var group: Array = table_groups[owner][group_index]
+	if group.size() < 3:
+		return false
+	var candidate = group.duplicate()
+	candidate.append(hands[p][tile_index])
+	if Rules.meld_score(candidate,joker) < 0:
+		return false
+	group.append(hands[p].pop_at(tile_index))
+	return true
