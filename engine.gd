@@ -5,6 +5,8 @@ var discards: Array = []
 var indicator: Dictionary
 var joker: Dictionary
 var difficulty := 1
+var progressive := false
+var opening_limit := 101
 var turn := 0
 var drawn := true
 var finished := false
@@ -19,6 +21,7 @@ var table_groups: Array = [[],[],[],[]]
 const Rules = preload("res://rules.gd")
 func start():
 	stock.clear()
+	opening_limit = 101
 	caught = false
 	penalties = [0,0,0,0]
 	stolen = [false,false,false,false]
@@ -86,7 +89,7 @@ func open_hand(p: int, groups: Array, pairs := false) -> bool:
 	if pairs:
 		if groups.size() < 5:
 			return false
-	elif Rules.opening_score(tiles,joker) < 101:
+	elif Rules.opening_score(tiles,joker) < opening_limit:
 		return false
 	used.sort()
 	used.reverse()
@@ -94,6 +97,8 @@ func open_hand(p: int, groups: Array, pairs := false) -> bool:
 		hands[p].remove_at(index)
 	table_groups[p] = tiles
 	opened[p] = true
+	if progressive and not pairs:
+		opening_limit = maxi(opening_limit,Rules.opening_score(tiles,joker)+1)
 	return true
 
 func finish_round(p: int):
@@ -139,6 +144,10 @@ func bot_discard(p: int) -> int:
 						candidate.append(hand[i])
 						if Rules.meld_score(candidate,joker) >= 0:
 							value += 8.0
+		if difficulty == 3 and not a.wild:
+			for tile in discards[(p+1)%4]:
+				if tile == hand[i]:
+					value -= 2.0
 		value -= a.number * 0.05
 		if value < lowest:
 			lowest = value
@@ -225,7 +234,7 @@ func bot_draw(p: int) -> bool:
 			var other = Rules.effective(tile,joker)
 			if not other.wild and (candidate.number == other.number or (candidate.color == other.color and absi(candidate.number-other.number) <= 2)):
 				matches += 1
-		if candidate.wild or matches >= (3 if difficulty == 1 else 2):
+		if candidate.wild or matches >= (3 if difficulty == 1 else (2 if difficulty == 2 else 1)):
 			if draw_tile(p,true):
 				return true
 	return draw_tile(p) or draw_tile(p,true)
