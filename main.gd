@@ -31,6 +31,20 @@ var drawing_stock := false
 var rival_icons: Array[Label] = []
 var rival_panels: Array[Panel] = []
 var difficulty_picker: OptionButton
+var rounds_picker: OptionButton
+var time_picker: OptionButton
+var progressive_picker: CheckButton
+var match_rounds := 1
+var round_no := 1
+var totals: Array = [0,0,0,0]
+var turn_seconds := 30
+var remaining := 30.0
+var clock_bar: ProgressBar
+var resume_button: Button
+var last_turn := -1
+var last_drawn := false
+var stats: Dictionary = {"played":0,"won":0}
+var recorded := false
 var previous_button: Button
 var meld_surface: HFlowContainer
 var discard_zone: Button
@@ -173,6 +187,13 @@ func _ready():
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
+	clock_bar = ProgressBar.new()
+	clock_bar.position = Vector2(480,485)
+	clock_bar.size = Vector2(300,12)
+	clock_bar.show_percentage = false
+	clock_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(clock_bar)
+	load_stats()
 	for child in get_children():
 		if child is Control:
 			layout_rects[child] = Rect2(child.position,child.size)
@@ -180,10 +201,16 @@ func _ready():
 	adapt_layout()
 	game.start()
 	rack_slots.clear()
-	refresh()
 	show_menu()
+	refresh()
 	play_intro()
 func refresh():
+	if last_turn != game.turn or last_drawn != game.drawn:
+		remaining = float(turn_seconds)
+		last_turn = game.turn
+		last_drawn = game.drawn
+	if not is_instance_valid(menu) and not game.finished and game.turn == 0 and not busy and not drawing_stock:
+		save_match()
 	steal_button.visible = game.crazy_mode
 	target_picker.visible = game.crazy_mode
 	stock_button.disabled = busy or drawing_stock or game.finished or game.drawn or game.turn != 0
@@ -222,7 +249,7 @@ func refresh():
 		call_deferred("show_results")
 		status.text = "Taşlar tükendi | Puanlar: %s" % str(game.scores) if game.winner < 0 else "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
-	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
+	status.text = "El %d/%d  •  Açılış: %d  •  Sıra: %s" % [round_no,match_rounds,game.opening_limit,"Siz" if game.turn == 0 else "Rakip"]
 func select_tile(i):
 	if busy:
 		return
@@ -246,6 +273,9 @@ func action(item):
 		"Yeni oyun":
 			await fade_screen(true)
 			game.start()
+			round_no = 1
+			totals = [0,0,0,0]
+			recorded = false
 			rack_slots.clear()
 			selected = -1
 			refresh()
@@ -280,7 +310,7 @@ func action(item):
 					refresh()
 					await get_tree().create_timer(0.65).timeout
 					game.discard(p,game.bot_discard(p))
-					sound.play()
+					play_tile_sound(2)
 					refresh()
 					if game.finished:
 						break
@@ -347,6 +377,7 @@ func opening_action(item):
 						opening.append(group)
 			if game.open_hand(0,opening,item == "Çift aç"):
 				opening_label.text = "El açıldı!"
+				play_tile_sound(3)
 				pending_groups.clear()
 				group_selection.clear()
 				selected = -1
@@ -359,14 +390,14 @@ func opening_action(item):
 			opening_label.text = ""
 	refresh()
 
-func make_click() -> AudioStreamWAV:
+func make_click(kind: int = 0) -> AudioStreamWAV:
 	var audio = AudioStreamWAV.new()
 	audio.format = AudioStreamWAV.FORMAT_16_BITS
 	audio.mix_rate = 22050
 	var bytes = PackedByteArray()
 	bytes.resize(2200)
 	for i in range(1100):
-		var sample = int((sin(i*0.41)*0.6+sin(i*1.73)*0.4)*12000*exp(-i/170.0))
+		var sample = int((sin(i*(0.41+kind*0.13))*0.6+sin(i*(1.73-kind*0.18))*0.4)*12000*exp(-i/170.0))
 		bytes.encode_s16(i*2,sample)
 	audio.data = bytes
 	return audio
@@ -464,6 +495,26 @@ func show_menu():
 	difficulty_picker.select(game.difficulty)
 	difficulty_picker.custom_minimum_size = Vector2(360,48)
 	stack.add_child(difficulty_picker)
+	rounds_picker = OptionButton.new()
+	for n in [1,3,5,7]:
+		rounds_picker.add_item("%d el" % n,n)
+	stack.add_child(rounds_picker)
+	time_picker = OptionButton.new()
+	for n in [15,30,60,0]:
+		time_picker.add_item("%d saniye" % n if n > 0 else "Süresiz",n)
+	time_picker.select(1)
+	stack.add_child(time_picker)
+	progressive_picker = CheckButton.new()
+	progressive_picker.text = "Katlamalı oyun"
+	stack.add_child(progressive_picker)
+	var statistics = Label.new()
+	statistics.text = "Oynanan el: %d  •  Galibiyet: %d" % [stats.played,stats.won]
+	stack.add_child(statistics)
+	if FileAccess.file_exists("user://arena_match.dat"):
+		resume_button = Button.new()
+		resume_button.text = "Oyuna devam et"
+		resume_button.pressed.connect(resume_match)
+		stack.add_child(resume_button)
 	for mode in ["Klasik Arena","Çılgın Arena"]:
 		var button = Button.new()
 		button.text = mode
@@ -475,10 +526,18 @@ func start_mode(mode):
 	if transitioning:
 		return
 	await fade_screen(true)
+	match_rounds = rounds_picker.get_selected_id()
+	turn_seconds = time_picker.get_selected_id()
+	game.progressive = progressive_picker.button_pressed
+	round_no = 1
+	totals = [0,0,0,0]
+	recorded = false
+	remaining = float(turn_seconds)
 	game.difficulty = difficulty_picker.selected
 	game.crazy_mode = mode == "Çılgın Arena"
 	game.start()
 	menu.queue_free()
+	menu = null
 	rack_slots.clear()
 	refresh()
 	await fade_screen(false)
@@ -767,7 +826,7 @@ func draw_stock_to_slot(slot: int = -1, previous: bool = false):
 	rack_snapshot = game.hands[0].duplicate(true)
 	rebuild_rack()
 	drawing_stock = false
-	sound.play()
+	play_tile_sound(1)
 	refresh()
 
 func render_stock():
@@ -838,6 +897,17 @@ func render_discard(p: int):
 func show_results():
 	if not game.finished or is_instance_valid(result_panel):
 		return
+	if not recorded:
+		recorded = true
+		for p in range(4):
+			totals[p] += game.scores[p]
+		stats.played += 1
+		stats.won += int(game.winner == 0)
+		var f = FileAccess.open("user://arena_stats.dat",FileAccess.WRITE)
+		if f:
+			f.store_var(stats)
+		if FileAccess.file_exists("user://arena_match.dat"):
+			DirAccess.remove_absolute("user://arena_match.dat")
 	result_panel = PanelContainer.new()
 	var skin = StyleBoxFlat.new()
 	skin.bg_color = Color("#210b10")
@@ -863,10 +933,10 @@ func show_results():
 	stack.add_child(winner)
 	for p in range(4):
 		var line = Label.new()
-		line.text = "%s     %d puan" % [names[p],game.scores[p]]
+		line.text = "%s     %d puan  |  Toplam: %d" % [names[p],game.scores[p],totals[p]]
 		line.add_theme_font_size_override("font_size",24)
 		stack.add_child(line)
-	for title in ["Yeni oyun","Ana menü","Çıkış"]:
+	for title in ["Sonraki el" if round_no < match_rounds else "Yeni oyun","Ana menü","Çıkış"]:
 		var btn = Button.new()
 		btn.text = title
 		btn.custom_minimum_size = Vector2(420,48)
@@ -881,6 +951,12 @@ func result_action(title: String):
 		return
 	result_panel.queue_free()
 	result_panel = null
+	if title == "Sonraki el":
+		round_no += 1
+	else:
+		round_no = 1
+		totals = [0,0,0,0]
+	recorded = false
 	game.start()
 	rack_slots.clear()
 	selected = -1
@@ -903,3 +979,68 @@ func discard_tapped():
 	else:
 		previous_tap_time = now
 		turn_hint.text = ""
+
+func play_tile_sound(kind: int):
+	sound.stream = make_click(kind)
+	sound.play()
+
+func _process(delta: float):
+	if not is_instance_valid(clock_bar):
+		return
+	clock_bar.visible = turn_seconds > 0 and not is_instance_valid(menu) and not game.finished and game.turn == 0 and not busy and not transitioning
+	if not clock_bar.visible or drawing_stock:
+		return
+	remaining = maxf(0.0,remaining-delta)
+	clock_bar.max_value = turn_seconds
+	clock_bar.value = remaining
+	if remaining <= 0:
+		remaining = float(turn_seconds)
+		if not game.drawn:
+			if can_draw_stock():
+				draw_stock_to_slot()
+			elif can_draw_previous():
+				draw_stock_to_slot(-1,true)
+			else:
+				game.finish_round(-1)
+				refresh()
+		else:
+			selected = game.bot_discard(0)
+			action("Seçili taşı at")
+
+func load_stats():
+	if FileAccess.file_exists("user://arena_stats.dat"):
+		var f = FileAccess.open("user://arena_stats.dat",FileAccess.READ)
+		if f:
+			var data = f.get_var()
+			if data is Dictionary:
+				stats = data
+
+func save_match():
+	var data := {}
+	for key in ["stock","hands","discards","indicator","joker","turn","drawn","finished","crazy_mode","caught","penalties","stolen","winner","scores","opened","table_groups","difficulty","progressive","opening_limit"]:
+		data[key] = game.get(key)
+	var f = FileAccess.open("user://arena_match.dat",FileAccess.WRITE)
+	if f:
+		f.store_var({"game":data,"slots":rack_slots,"round":round_no,"rounds":match_rounds,"totals":totals,"seconds":turn_seconds})
+
+func resume_match():
+	var f = FileAccess.open("user://arena_match.dat",FileAccess.READ)
+	if not f:
+		return
+	var data = f.get_var()
+	if not data is Dictionary or not data.has("game"):
+		return
+	for key in data.game:
+		game.set(key,data.game[key])
+	round_no = data.round
+	match_rounds = data.rounds
+	totals = data.totals
+	turn_seconds = data.seconds
+	remaining = float(turn_seconds)
+	recorded = false
+	rack_slots = data.slots
+	rack_snapshot = game.hands[0].duplicate(true)
+	menu.queue_free()
+	menu = null
+	rebuild_rack()
+	refresh()
