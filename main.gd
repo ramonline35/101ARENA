@@ -22,6 +22,8 @@ var rival_cards: Array[Label] = []
 var stock_button: Button
 var turn_hint: Label
 var discard_cards: Array[Label] = []
+var indicator_card: Button
+var joker_card: Button
 var rival_icons: Array[Label] = []
 var previous_button: Button
 var meld_surface: HFlowContainer
@@ -105,9 +107,15 @@ func _ready():
 	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,443,850,25),"",16)
 	turn_hint = label_at(Rect2(230,300,820,30),"",20)
-	for rect in [Rect2(985,340,80,70),Rect2(210,225,70,65),Rect2(745,85,70,65),Rect2(1000,225,70,65)]:
+	for rect in [Rect2(985,340,80,70),Rect2(185,240,70,65),Rect2(745,75,70,65),Rect2(1025,240,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
+	indicator_card = button_at(Rect2(320,215,58,78),"",func(): pass)
+	indicator_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joker_card = button_at(Rect2(390,215,58,78),"",func(): pass)
+	joker_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label_at(Rect2(305,195,88,20),"Gösterge",14)
+	label_at(Rect2(380,195,78,20),"Okey",14)
 	live_score = label_at(Rect2(200,340,260,75),"",20)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(180,425)
@@ -172,12 +180,21 @@ func refresh():
 	update_live_score()
 	for p in range(1,4):
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
-	stock_button.text = "▰ ▰ ▰\nTaş çek · %d" % game.stock.size()
+	stock_button.text = "▥ ▥ ▥\n▥ ▥ ▥\nTaş çek · %d" % game.stock.size()
+	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+	indicator_card.text = str(game.indicator.number)
+	joker_card.text = str(game.joker.number)
+	preload("res://tile_style.gd").apply(indicator_card,palette[game.indicator.color])
+	preload("res://tile_style.gd").apply(joker_card,palette[game.joker.color])
+	indicator_card.add_theme_font_size_override("font_size",28)
+	joker_card.add_theme_font_size_override("font_size",28)
+	discard_zone.text = "↓\nTaş at" if selected < 0 else "↓\nSeçili taşı at"
 	turn_hint.text = "El tamamlandı" if game.finished else ("Rakip oynuyor…" if busy or game.turn != 0 else ("Sıra sizde: Bir taş seçip atın." if game.drawn else "Sıra sizde: Ortadan veya soldan taş çekin."))
 	turn_hint.modulate = Color("#f5d38b") if game.turn == 0 else Color.WHITE
 	for p in range(4):
 		var pile = game.discards[p]
-		discard_cards[p].text = "" if pile.is_empty() else "Atılan\n"+str(pile.back().number)
+		discard_cards[p].text = "□\nAtılan" if pile.is_empty() else "▣\n"+("★" if pile.back().fake else str(pile.back().number))
+		discard_cards[p].modulate = Color.WHITE
 		if not pile.is_empty():
 			var t = pile.back()
 			discard_cards[p].modulate = Color.WHITE if t.fake else [Color("#ff7777"),Color("#83baff"),Color("#ffd17a"),Color("#dddddd")][t.color]
@@ -203,6 +220,7 @@ func select_tile(i):
 		group_selection.append(i)
 	refresh_selection()
 	update_live_score()
+	discard_zone.text = "↓\nSeçili taşı at" if selected >= 0 else "↓\nTaş at"
 func action(item):
 	if busy or transitioning:
 		return
@@ -237,10 +255,11 @@ func action(item):
 					await get_tree().create_timer(0.35).timeout
 					if game.finished:
 						break
-					if not game.draw_tile(p):
+					if not game.draw_tile(p) and not game.draw_tile(p,true):
 						game.finish_round(-1)
 						break
 					game.bot_open(p)
+					game.bot_process_melds(p)
 					game.discard(p,game.bot_discard(p))
 					sound.play()
 					refresh()
