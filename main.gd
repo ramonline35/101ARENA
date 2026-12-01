@@ -34,10 +34,10 @@ func _ready():
 		actions.add_child(b)
 	var opening_actions = HBoxContainer.new()
 	panel.add_child(opening_actions)
-	for item in ["Per ekle","101 aç","Çift aç","Temizle"]:
+	for item in ["Per ekle","101 aç","Çift aç","Temizle","Çılgın mod","Taş çal"]:
 		var b = Button.new()
 		b.text = item
-		b.custom_minimum_size = Vector2(160,48)
+		b.custom_minimum_size = Vector2(155,48)
 		b.pressed.connect(opening_action.bind(item))
 		opening_actions.add_child(b)
 	opening_label = Label.new()
@@ -101,6 +101,7 @@ func action(item):
 					await get_tree().create_timer(0.35).timeout
 					if not game.draw_tile(p):
 						break
+					game.bot_open(p)
 					game.discard(p,game.bot_discard(p))
 				busy = false
 	selected = -1
@@ -110,6 +111,21 @@ func opening_action(item):
 	if busy or game.turn != 0:
 		return
 	match item:
+		"Çılgın mod":
+			game.crazy_mode = not game.crazy_mode
+			game.start()
+			pending_groups.clear()
+			group_selection.clear()
+			selected = -1
+			opening_label.text = "Çılgın Arena" if game.crazy_mode else "Klasik Arena"
+		"Taş çal":
+			if game.steal_tile(0,1,selected):
+				pending_groups.clear()
+				group_selection.clear()
+				selected = -1
+				opening_label.text = "Rakiple taş değiştirildi."
+			else:
+				opening_label.text = "Çılgın modda, taş çektikten sonra bir taş seçin. Her elde bir hak."
 		"Per ekle":
 			if group_selection.size() < 2:
 				opening_label.text = "En az iki taş seçin."
