@@ -570,10 +570,10 @@ func ensure_transition():
 	add_child(layer)
 	transition_layer = ColorRect.new()
 	transition_layer.color = Color.BLACK
-	transition_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	transition_layer.modulate.a = 0.0
 	transition_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(transition_layer)
+	transition_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func fade_screen(dark: bool):
 	ensure_transition()
@@ -592,13 +592,15 @@ func play_intro():
 	transitioning = true
 	transition_layer.modulate.a = 1.0
 	transition_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var center = CenterContainer.new()
+	transition_layer.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var brand = VBoxContainer.new()
-	brand.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	brand.position = Vector2(340,180)
-	brand.size = Vector2(600,360)
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand.add_theme_constant_override("separation",20)
 	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	transition_layer.add_child(brand)
+	center.add_child(brand)
 	var mark = TextureRect.new()
 	mark.texture = preload("res://crescent_star.svg")
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -614,9 +616,9 @@ func play_intro():
 	brand.modulate.a = 0.0
 	var tween = create_tween()
 	tween.tween_property(brand,"modulate:a",1.0,0.45)
-	tween.tween_interval(0.65)
+	tween.tween_interval(1.3)
 	tween.tween_property(brand,"modulate:a",0.0,0.35)
 	await tween.finished
-	brand.queue_free()
+	center.queue_free()
 	await fade_screen(false)
 	transition_layer.color = Color.BLACK
