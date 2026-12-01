@@ -15,6 +15,9 @@ var menu: PanelContainer
 var sound: AudioStreamPlayer
 var rival_cards: Array[Label] = []
 var stock_button: Button
+var turn_hint: Label
+var discard_cards: Array[Label] = []
+var rival_icons: Array[Label] = []
 var previous_button: Button
 var meld_surface: HFlowContainer
 var discard_zone: Button
@@ -70,7 +73,8 @@ func _ready():
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
 	for rect in [Rect2(45,205,160,105),Rect2(550,85,180,85),Rect2(1075,205,160,105)]:
 		panel_at(rect,Color("#14382c"),Color("#9c8553"))
-		rival_cards.append(label_at(rect,"",20))
+		rival_cards.append(label_at(Rect2(rect.position + Vector2(0,28),rect.size-Vector2(0,28)),"",18))
+		rival_icons.append(label_at(Rect2(rect.position,Vector2(rect.size.x,30)),"●  ▰ ▰ ▰",22))
 	table_view = label_at(Rect2(235,175,810,32),"",19)
 	var scroll = ScrollContainer.new()
 	scroll.position = Vector2(220,210)
@@ -81,12 +85,16 @@ func _ready():
 	scroll.add_child(meld_surface)
 	table_view.text = "Henüz açılan per yok"
 	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stock_button = button_at(Rect2(470,340,145,80),"Taş çek",action.bind("Taş çek"))
-	previous_button = button_at(Rect2(625,340,145,80),"Yerden al",action.bind("Yerden al"))
+	stock_button = button_at(Rect2(470,330,145,90),"Taş çek",action.bind("Taş çek"))
+	previous_button = button_at(Rect2(625,330,145,90),"Yerden al",action.bind("Yerden al"))
 	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
 	discard_zone.set_script(preload("res://discard_drop.gd"))
 	discard_zone.set("arena",self)
-	opening_label = label_at(Rect2(215,425,850,36),"",18)
+	opening_label = label_at(Rect2(215,443,850,25),"",16)
+	turn_hint = label_at(Rect2(230,300,820,30),"",20)
+	for rect in [Rect2(985,340,80,70),Rect2(210,225,70,65),Rect2(745,85,70,65),Rect2(1000,225,70,65)]:
+		var card = label_at(rect,"",18)
+		discard_cards.append(card)
 	live_score = label_at(Rect2(45,340,390,75),"",20)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(45,470)
@@ -115,9 +123,9 @@ func _ready():
 	wooden_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wooden_rack)
 	rack = GridContainer.new()
-	rack.position = Vector2(145,550)
+	rack.position = Vector2(235,550)
 	rack.columns = 15
-	rack.add_theme_constant_override("h_separation",14)
+	rack.add_theme_constant_override("h_separation",2)
 	rack.add_theme_constant_override("v_separation",4)
 	add_child(rack)
 	button_at(Rect2(10,545,100,45),"Seri diz",action.bind("Seri diz"))
@@ -145,7 +153,17 @@ func refresh():
 	update_live_score()
 	for p in range(1,4):
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
-	stock_button.text = "Taş çek\n%d kaldı" % game.stock.size()
+	stock_button.text = "▰ ▰ ▰\nTaş çek · %d" % game.stock.size()
+	turn_hint.text = "El tamamlandı" if game.finished else ("Rakip oynuyor…" if busy or game.turn != 0 else ("Sıra sizde: Bir taş seçip atın." if game.drawn else "Sıra sizde: Ortadan veya soldan taş çekin."))
+	turn_hint.modulate = Color("#f5d38b") if game.turn == 0 else Color.WHITE
+	for p in range(4):
+		var pile = game.discards[p]
+		discard_cards[p].text = "" if pile.is_empty() else "Atılan\n"+str(pile.back().number)
+		if not pile.is_empty():
+			var t = pile.back()
+			discard_cards[p].modulate = Color.WHITE if t.fake else [Color("#ff7777"),Color("#83baff"),Color("#ffd17a"),Color("#dddddd")][t.color]
+	for p in range(1,4):
+		rival_icons[p-1].modulate = Color("#f5d38b") if game.turn == p else Color("#b7c8b9")
 	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
 	if meld_snapshot != game.table_groups:
 		meld_snapshot = game.table_groups.duplicate(true)
@@ -176,9 +194,11 @@ func action(item):
 		"Yeni oyun":
 			game.start()
 		"Taş çek":
-			game.draw_tile(0)
+			if not game.draw_tile(0):
+				opening_label.text = "Şu anda taş çekemezsiniz."
 		"Yerden al":
-			game.draw_tile(0,true)
+			if not game.draw_tile(0,true):
+				opening_label.text = "Alınabilecek taş yok veya zaten taş çektiniz."
 		"Seri diz", "Çift diz":
 			arrange_slots(item == "Çift diz")
 		"Diz":
@@ -203,6 +223,8 @@ func action(item):
 					if game.finished:
 						break
 				busy = false
+			else:
+				opening_label.text = "Atmak için önce ıstakadan bir taş seçin."
 	selected = -1
 	refresh()
 
