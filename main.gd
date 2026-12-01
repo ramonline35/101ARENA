@@ -23,7 +23,8 @@ var stock_button: Button
 var turn_hint: Label
 var discard_cards: Array[Label] = []
 var indicator_card: Button
-var joker_card: Button
+var stock_tap_time := -1000
+var drawing_stock := false
 var rival_icons: Array[Label] = []
 var previous_button: Button
 var meld_surface: HFlowContainer
@@ -100,7 +101,9 @@ func _ready():
 	scroll.add_child(meld_surface)
 	table_view.text = "Henüz açılan per yok"
 	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stock_button = button_at(Rect2(470,330,145,90),"Taş çek",action.bind("Taş çek"))
+	stock_button = button_at(Rect2(460,330,155,90),"Taş çek",stock_tapped)
+	stock_button.set_script(preload("res://stock_drag.gd"))
+	stock_button.set("arena",self)
 	previous_button = button_at(Rect2(625,330,145,90),"Yerden al",action.bind("Yerden al"))
 	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
 	discard_zone.set_script(preload("res://discard_drop.gd"))
@@ -110,13 +113,10 @@ func _ready():
 	for rect in [Rect2(985,340,80,70),Rect2(185,240,70,65),Rect2(745,75,70,65),Rect2(1025,240,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
-	indicator_card = button_at(Rect2(320,215,58,78),"",func(): pass)
+	indicator_card = button_at(Rect2(390,335,58,78),"",func(): pass)
 	indicator_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joker_card = button_at(Rect2(390,215,58,78),"",func(): pass)
-	joker_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label_at(Rect2(305,195,88,20),"Gösterge",14)
-	label_at(Rect2(380,195,78,20),"Okey",14)
-	live_score = label_at(Rect2(200,340,260,75),"",20)
+	label_at(Rect2(375,310,88,20),"Gösterge",14)
+	live_score = label_at(Rect2(190,340,185,75),"",20)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(180,425)
 	target_picker.size = Vector2(145,38)
@@ -168,7 +168,7 @@ func _ready():
 func refresh():
 	steal_button.visible = game.crazy_mode
 	target_picker.visible = game.crazy_mode
-	stock_button.disabled = busy or game.finished or game.drawn or game.turn != 0
+	stock_button.disabled = busy or drawing_stock or game.finished or game.drawn or game.turn != 0
 	previous_button.disabled = stock_button.disabled or game.discards[3].is_empty()
 	discard_zone.disabled = busy or game.finished or not game.drawn or game.turn != 0
 	if rack_snapshot != game.hands[0] or rack.get_child_count() == 0:
@@ -183,11 +183,8 @@ func refresh():
 	stock_button.text = "▥ ▥ ▥\n▥ ▥ ▥\nTaş çek · %d" % game.stock.size()
 	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 	indicator_card.text = str(game.indicator.number)
-	joker_card.text = str(game.joker.number)
 	preload("res://tile_style.gd").apply(indicator_card,palette[game.indicator.color])
-	preload("res://tile_style.gd").apply(joker_card,palette[game.joker.color])
 	indicator_card.add_theme_font_size_override("font_size",28)
-	joker_card.add_theme_font_size_override("font_size",28)
 	discard_zone.text = "↓\nTaş at" if selected < 0 else "↓\nSeçili taşı at"
 	turn_hint.text = "El tamamlandı" if game.finished else ("Rakip oynuyor…" if busy or game.turn != 0 else ("Sıra sizde: Bir taş seçip atın." if game.drawn else "Sıra sizde: Ortadan veya soldan taş çekin."))
 	turn_hint.modulate = Color("#f5d38b") if game.turn == 0 else Color.WHITE
@@ -222,7 +219,7 @@ func select_tile(i):
 	update_live_score()
 	discard_zone.text = "↓\nSeçili taşı at" if selected >= 0 else "↓\nTaş at"
 func action(item):
-	if busy or transitioning:
+	if busy or transitioning or drawing_stock:
 		return
 	group_selection.clear()
 	pending_groups.clear()
@@ -272,7 +269,7 @@ func action(item):
 	refresh()
 
 func opening_action(item):
-	if busy or game.turn != 0:
+	if busy or drawing_stock or game.turn != 0:
 		return
 	match item:
 		"Çılgın mod":
@@ -681,3 +678,54 @@ func adapt_layout():
 	if is_instance_valid(layout_art):
 		layout_art.set("extra",extra)
 		layout_art.queue_redraw()
+
+func can_draw_stock() -> bool:
+	return not busy and not drawing_stock and not game.finished and not game.drawn and game.turn == 0 and not game.stock.is_empty()
+
+func stock_tapped():
+	if not can_draw_stock():
+		return
+	var now = Time.get_ticks_msec()
+	if now - stock_tap_time <= 450:
+		stock_tap_time = -1000
+		draw_stock_to_slot()
+	else:
+		stock_tap_time = now
+		turn_hint.text = "Taşı sürükleyin veya çift dokunun."
+
+func draw_stock_to_slot(slot: int = -1):
+	if not can_draw_stock():
+		return
+	drawing_stock = true
+	stock_button.disabled = true
+	if not game.draw_tile(0):
+		drawing_stock = false
+		refresh()
+		return
+	var target = slot if slot >= 0 and slot < SLOT_COUNT and rack_slots[slot] < 0 else rack_slots.find(-1)
+	var tile = game.hands[0].back()
+	var flying = Button.new()
+	flying.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flying.text = "★" if tile.fake else str(tile.number)
+	flying.size = Vector2(52,74)
+	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+	preload("res://tile_style.gd").apply(flying,Color.GOLD if tile.fake else palette[tile.color])
+	add_child(flying)
+	flying.position = stock_button.position
+	var destination = rack.position + Vector2(maxi(target,0)%15*54,int(maxi(target,0)/15)*78)
+	var tween = create_tween()
+	tween.tween_property(flying,"position",destination,0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await tween.finished
+	flying.queue_free()
+	sync_slots()
+	if target >= 0:
+		var index = game.hands[0].size()-1
+		var source = rack_slots.find(index)
+		if source >= 0:
+			rack_slots[source] = rack_slots[target]
+			rack_slots[target] = index
+	rack_snapshot = game.hands[0].duplicate(true)
+	rebuild_rack()
+	drawing_stock = false
+	sound.play()
+	refresh()
