@@ -188,3 +188,20 @@ func add_to_meld(p: int, owner: int, group_index: int, tile_index: int) -> bool:
 		return false
 	group.append(hands[p].pop_at(tile_index))
 	return true
+
+func bot_process_melds(p: int):
+	if not opened[p] or not drawn or turn != p:
+		return
+	var changed := true
+	while changed and hands[p].size() > 1:
+		changed = false
+		for owner in range(4):
+			for g in range(table_groups[owner].size()):
+				for i in range(hands[p].size()-1,-1,-1):
+					if add_to_meld(p,owner,g,i):
+						changed = true
+						break
+				if changed:
+					break
+			if changed:
+				break
