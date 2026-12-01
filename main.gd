@@ -66,6 +66,9 @@ func refresh():
 				b.button_pressed = true
 		b.pressed.connect(select_tile.bind(i))
 		rack.add_child(b)
+	if game.finished:
+		status.text = "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
+		return
 	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
 func select_tile(i):
 	selected = i
@@ -98,7 +101,7 @@ func action(item):
 					await get_tree().create_timer(0.35).timeout
 					if not game.draw_tile(p):
 						break
-					game.discard(p,randi_range(0,game.hands[p].size()-1))
+					game.discard(p,game.bot_discard(p))
 				busy = false
 	selected = -1
 	refresh()
