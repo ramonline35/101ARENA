@@ -588,6 +588,7 @@ func fade_screen(dark: bool):
 
 func play_intro():
 	ensure_transition()
+	transition_layer.color = Color("#321018")
 	transitioning = true
 	transition_layer.modulate.a = 1.0
 	transition_layer.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -618,3 +619,4 @@ func play_intro():
 	await tween.finished
 	brand.queue_free()
 	await fade_screen(false)
+	transition_layer.color = Color.BLACK
