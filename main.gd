@@ -1,5 +1,7 @@
 extends Control
 var profile = preload("res://arena_profile.gd").new()
+var history: Array = []
+var history_panel: PanelContainer
 var game = preload("res://engine.gd").new()
 var rack: GridContainer
 var layout_rects: Dictionary = {}
@@ -185,6 +187,7 @@ func _ready():
 	button_at(Rect2(85,545,110,45),"Seri diz",action.bind("Seri diz"))
 	button_at(Rect2(85,598,110,45),"Çift diz",action.bind("Çift diz"))
 	button_at(Rect2(85,651,110,45),"Renk diz",action.bind("Diz"))
+	button_at(Rect2(1105,650,150,40),"Oyun koçu",coach_hint)
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
@@ -296,6 +299,7 @@ func action(item):
 			rack_slots.clear()
 		"Seçili taşı at":
 			if game.discard(0,selected):
+				record_move(0,"Taş attı")
 				busy = true
 				selected = -1
 				refresh()
@@ -313,6 +317,7 @@ func action(item):
 					refresh()
 					await get_tree().create_timer(0.65).timeout
 					game.discard(p,game.bot_discard(p))
+					record_move(p,"Taş attı")
 					play_tile_sound(2)
 					refresh()
 					if game.finished:
@@ -517,6 +522,10 @@ func show_menu():
 	profile_button.text = "Profil • Mağaza • Görevler • Arena Pass"
 	profile_button.pressed.connect(show_profile)
 	stack.add_child(profile_button)
+	var extras = Button.new()
+	extras.text = "Kariyer • Eğitim • Hamle geçmişi"
+	extras.pressed.connect(show_extras)
+	stack.add_child(extras)
 	if FileAccess.file_exists("user://arena_match.dat"):
 		resume_button = Button.new()
 		resume_button.text = "Oyuna devam et"
@@ -530,6 +539,7 @@ func show_menu():
 		stack.add_child(button)
 
 func start_mode(mode):
+	history.clear()
 	if transitioning:
 		return
 	await fade_screen(true)
@@ -809,6 +819,7 @@ func draw_stock_to_slot(slot: int = -1, previous: bool = false):
 		refresh()
 		return
 	var target = slot if slot >= 0 and slot < SLOT_COUNT and rack_slots[slot] < 0 else rack_slots.find(-1)
+	record_move(0,"Soldan aldı" if previous else "Desteden çekti")
 	var tile = game.hands[0].back()
 	var flying = Button.new()
 	flying.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1118,3 +1129,64 @@ func profile_action(overlay: Control, action_name: String, value: Variant):
 	apply_profile_settings()
 	overlay.queue_free()
 	show_profile()
+
+func record_move(player: int, description: String):
+	history.append({"player":player,"action":description,"stock":game.stock.size()})
+	if history.size() > 500:
+		history.pop_front()
+	var f = FileAccess.open("user://arena_history.dat",FileAccess.WRITE)
+	if f:
+		f.store_var(history)
+
+func show_extras():
+	var overlay = PanelContainer.new()
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll = ScrollContainer.new()
+	overlay.add_child(scroll)
+	var stack = VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(stack)
+	var title = Label.new()
+	title.text = "ARENA KARİYERİ"
+	stack.add_child(title)
+	var names = ["Mahalle Kahvesi","Şehir Şampiyonası","Türkiye Şampiyonası","Arena Dünya Kupası"]
+	var thresholds = [0,5,20,50]
+	for i in range(4):
+		var b = Button.new()
+		b.text = names[i]+" • "+str(thresholds[i])+" zafer"
+		b.disabled = profile.data.wins < thresholds[i]
+		b.pressed.connect(func():
+			difficulty_picker.select(i)
+			overlay.queue_free()
+			start_mode("Klasik Arena"))
+		stack.add_child(b)
+	var tutorial = Label.new()
+	tutorial.text = "Eğitim: Aynı renkte ardışık en az üç taş veya farklı renklerde aynı sayı ile per kur. Seri açılışında gerekli puana ulaş; çift açılışında beş çift gerekir."
+	tutorial.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(tutorial)
+	var log = history
+	if log.is_empty() and FileAccess.file_exists("user://arena_history.dat"):
+		var f = FileAccess.open("user://arena_history.dat",FileAccess.READ)
+		if f:
+			var saved = f.get_var(false)
+			if saved is Array:
+				log = saved
+	for entry in log:
+		var line = Label.new()
+		line.text = "%s • %s • Deste: %d" % [["Siz","Efe","Deniz","Mert"][entry.player],entry.action,entry.stock]
+		stack.add_child(line)
+	var close = Button.new()
+	close.text = "Geri"
+	close.pressed.connect(overlay.queue_free)
+	stack.add_child(close)
+
+func coach_hint():
+	if busy or game.turn != 0 or not game.drawn or game.finished:
+		return
+	var index = game.bot_discard(0)
+	if index >= 0:
+		selected = index
+		group_selection.clear()
+		refresh_selection()
+		opening_label.text = "Koç: İşaretli taş daha az bağlantıya sahip."
