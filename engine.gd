@@ -6,8 +6,13 @@ var indicator: Dictionary
 var joker: Dictionary
 var turn := 0
 var drawn := true
+var opened: Array = [false,false,false,false]
+var table_groups: Array = [[],[],[],[]]
+const Rules = preload("res://rules.gd")
 func start():
 	stock.clear()
+	opened = [false,false,false,false]
+	table_groups = [[],[],[],[]]
 	hands = [[], [], [], []]
 	discards = [[], [], [], []]
 	for c in range(4):
@@ -42,4 +47,34 @@ func discard(p: int, index: int) -> bool:
 	discards[p].append(hands[p].pop_at(index))
 	turn = (turn+1)%4
 	drawn = false
+	return true
+
+func open_hand(p: int, groups: Array, pairs := false) -> bool:
+	if p != turn or not drawn or opened[p] or groups.is_empty():
+		return false
+	var used: Array = []
+	var tiles: Array = []
+	for group in groups:
+		var meld: Array = []
+		for index in group:
+			if not index is int or index < 0 or index >= hands[p].size() or index in used:
+				return false
+			used.append(index)
+			meld.append(hands[p][index])
+		if pairs and (meld.size() != 2 or not Rules.pair_valid(meld[0],meld[1],joker)):
+			return false
+		tiles.append(meld)
+	if used.size() >= hands[p].size():
+		return false
+	if pairs:
+		if groups.size() < 5:
+			return false
+	elif Rules.opening_score(tiles,joker) < 101:
+		return false
+	used.sort()
+	used.reverse()
+	for index in used:
+		hands[p].remove_at(index)
+	table_groups[p] = tiles
+	opened[p] = true
 	return true
