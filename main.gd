@@ -1,4 +1,5 @@
 extends Control
+var profile = preload("res://arena_profile.gd").new()
 var game = preload("res://engine.gd").new()
 var rack: GridContainer
 var layout_rects: Dictionary = {}
@@ -194,6 +195,8 @@ func _ready():
 	clock_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(clock_bar)
 	load_stats()
+	profile.load_data()
+	apply_profile_settings()
 	for child in get_children():
 		if child is Control:
 			layout_rects[child] = Rect2(child.position,child.size)
@@ -253,7 +256,7 @@ func refresh():
 func select_tile(i):
 	if busy:
 		return
-	sound.play()
+	play_tile_sound(0)
 	selected = i
 	if i in group_selection:
 		group_selection.erase(i)
@@ -297,7 +300,7 @@ func action(item):
 				selected = -1
 				refresh()
 				for p in range(1,4):
-					await get_tree().create_timer(randf_range(1.5,2.5)).timeout
+					await get_tree().create_timer(randf_range(1.5,2.5)/float(profile.data.speed)).timeout
 					if game.finished:
 						break
 					if not game.bot_draw(p):
@@ -474,13 +477,13 @@ func show_menu():
 	var center = CenterContainer.new()
 	menu.add_child(center)
 	var stack = VBoxContainer.new()
-	stack.add_theme_constant_override("separation",20)
+	stack.add_theme_constant_override("separation",8)
 	center.add_child(stack)
 	var heading = Label.new()
 	heading.text = "101 ARENA"
 	heading.add_theme_color_override("font_color",Color("#f4d49a"))
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size",92)
+	heading.add_theme_font_size_override("font_size",56)
 	heading.add_theme_color_override("font_shadow_color",Color("#100509"))
 	heading.add_theme_constant_override("shadow_offset_y",4)
 	stack.add_child(heading)
@@ -510,6 +513,10 @@ func show_menu():
 	var statistics = Label.new()
 	statistics.text = "Oynanan el: %d  •  Galibiyet: %d" % [stats.played,stats.won]
 	stack.add_child(statistics)
+	var profile_button = Button.new()
+	profile_button.text = "Profil • Mağaza • Görevler • Arena Pass"
+	profile_button.pressed.connect(show_profile)
+	stack.add_child(profile_button)
 	if FileAccess.file_exists("user://arena_match.dat"):
 		resume_button = Button.new()
 		resume_button.text = "Oyuna devam et"
@@ -518,7 +525,7 @@ func show_menu():
 	for mode in ["Klasik Arena","Çılgın Arena"]:
 		var button = Button.new()
 		button.text = mode
-		button.custom_minimum_size = Vector2(360,72)
+		button.custom_minimum_size = Vector2(360,44)
 		button.pressed.connect(start_mode.bind(mode))
 		stack.add_child(button)
 
@@ -901,6 +908,7 @@ func show_results():
 		recorded = true
 		for p in range(4):
 			totals[p] += game.scores[p]
+		profile.record(game.winner == 0)
 		stats.played += 1
 		stats.won += int(game.winner == 0)
 		var f = FileAccess.open("user://arena_stats.dat",FileAccess.WRITE)
@@ -1044,3 +1052,69 @@ func resume_match():
 	menu = null
 	rebuild_rack()
 	refresh()
+
+func apply_profile_settings():
+	var skin = layout_background.get_theme_stylebox("panel") as StyleBoxFlat
+	var colors = {"Bordo":"#210b10","Gece":"#101927","Zümrüt":"#10291f"}
+	skin.bg_color = Color(colors.get(profile.data.theme,"#210b10"))
+
+func show_profile():
+	profile.rollover()
+	var overlay = PanelContainer.new()
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll = ScrollContainer.new()
+	overlay.add_child(scroll)
+	var stack = VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(stack)
+	var heading = Label.new()
+	heading.text = "ARENA PROFİLİ • Seviye %d • XP %d • Altın %d" % [profile.level(),profile.data.xp,profile.data.gold]
+	stack.add_child(heading)
+	var record = Label.new()
+	record.text = "El: %d | Zafer: %d | En iyi seri: %d | Başarımlar: %s" % [profile.data.played,profile.data.wins,profile.data.best,("İlk Zafer " if profile.data.wins > 0 else "")+("Durdurulamaz" if profile.data.best >= 5 else "")]
+	stack.add_child(record)
+	var entries = [["Günlük giriş: 100 altın","login"],["3 el oyna: 150 altın","play"],["2 el kazan: 250 altın","win"]]
+	for entry in entries:
+		var b = Button.new()
+		b.text = entry[0]
+		b.pressed.connect(profile_action.bind(overlay,"claim",entry[1]))
+		stack.add_child(b)
+	for theme in profile.PRICES:
+		var b = Button.new()
+		b.text = "%s tema • %s" % [theme,"Kullan" if theme in profile.data.owned else str(profile.PRICES[theme])+" altın"]
+		b.pressed.connect(profile_action.bind(overlay,"buy",theme))
+		stack.add_child(b)
+	var season = Label.new()
+	season.text = "Arena Pass • %s • %d sezon XP" % [profile.data.season,profile.data.season_xp]
+	stack.add_child(season)
+	for tier in range(1,11):
+		var b = Button.new()
+		b.text = "Kademe %d • %d XP • %d altın" % [tier,tier*300,tier*100]
+		b.pressed.connect(profile_action.bind(overlay,"season",tier))
+		stack.add_child(b)
+	for key in ["sound","vibration"]:
+		var b = CheckButton.new()
+		b.text = "Ses" if key == "sound" else "Titreşim"
+		b.button_pressed = profile.data[key]
+		b.toggled.connect(func(value): profile.data[key] = value; profile.save())
+		stack.add_child(b)
+	var speed = OptionButton.new()
+	for value in [0.75,1.0,1.5]:
+		speed.add_item(str(value)+"x oyun hızı")
+	speed.select([0.75,1.0,1.5].find(profile.data.speed))
+	speed.item_selected.connect(func(index): profile.data.speed = [0.75,1.0,1.5][index]; profile.save())
+	stack.add_child(speed)
+	var close = Button.new()
+	close.text = "Geri"
+	close.pressed.connect(overlay.queue_free)
+	stack.add_child(close)
+
+func profile_action(overlay: Control, action_name: String, value: Variant):
+	match action_name:
+		"claim": profile.claim(value)
+		"buy": profile.buy(value)
+		"season": profile.claim_season(value)
+	apply_profile_settings()
+	overlay.queue_free()
+	show_profile()
