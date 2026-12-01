@@ -63,12 +63,19 @@ func button_at(rect: Rect2, value: String, callback: Callable) -> Button:
 	b.position = rect.position
 	b.size = rect.size
 	b.text = value
+	for state in ["normal","hover","pressed","disabled"]:
+		var skin = StyleBoxFlat.new()
+		skin.bg_color = Color("#351719") if state == "hover" or state == "pressed" else Color("#160e0e")
+		skin.border_color = Color("#d6a54d") if state != "disabled" else Color("#65503a")
+		skin.set_border_width_all(2)
+		skin.set_corner_radius_all(10)
+		b.add_theme_stylebox_override(state,skin)
 	b.pressed.connect(callback)
 	add_child(b)
 	return b
 
 func _ready():
-	layout_background = panel_at(Rect2(0,0,1280,720),Color("#101b19"),Color("#101b19"))
+	layout_background = panel_at(Rect2(0,0,1280,720),Color("#210b10"),Color("#210b10"))
 	var art = preload("res://table_art.gd").new()
 	add_child(art)
 	layout_art = art
@@ -77,11 +84,11 @@ func _ready():
 	label_at(Rect2(20,31,240,23),"15 LABS GAMES  ☪",15)
 	status = label_at(Rect2(265,8,790,46),"",20)
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
-	for rect in [Rect2(45,205,160,105),Rect2(550,85,180,85),Rect2(1075,205,160,105)]:
-		panel_at(rect,Color("#14382c"),Color("#9c8553"))
+	for rect in [Rect2(12,240,150,88),Rect2(550,58,180,78),Rect2(1118,240,150,88)]:
+		panel_at(rect,Color("#240d10"),Color("#d6a54d"))
 		rival_cards.append(label_at(Rect2(rect.position + Vector2(0,28),rect.size-Vector2(0,28)),"",18))
 		rival_icons.append(label_at(Rect2(rect.position,Vector2(rect.size.x,30)),"●  ▰ ▰ ▰",22))
-	table_view = label_at(Rect2(235,175,810,32),"",19)
+	table_view = label_at(Rect2(235,165,810,32),"",19)
 	var scroll = ScrollContainer.new()
 	scroll.position = Vector2(220,210)
 	scroll.size = Vector2(840,120)
@@ -101,42 +108,42 @@ func _ready():
 	for rect in [Rect2(985,340,80,70),Rect2(210,225,70,65),Rect2(745,85,70,65),Rect2(1000,225,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
-	live_score = label_at(Rect2(45,340,390,75),"",20)
+	live_score = label_at(Rect2(200,340,260,75),"",20)
 	target_picker = OptionButton.new()
-	target_picker.position = Vector2(45,470)
+	target_picker.position = Vector2(180,425)
 	target_picker.size = Vector2(145,38)
 	for p in range(1,4):
 		target_picker.add_item("Rakip %d" % p,p)
 	add_child(target_picker)
 	meld_picker = OptionButton.new()
-	meld_picker.position = Vector2(1030,470)
+	meld_picker.position = Vector2(900,470)
 	meld_picker.size = Vector2(200,38)
 	add_child(meld_picker)
-	var x = 200
+	var x = 190
 	for item in ["Per ekle","101 aç","Çift aç","Temizle","Taş çal","Taş işle"]:
-		var control = button_at(Rect2(x,470,130,38),item,opening_action.bind(item))
+		var control = button_at(Rect2(x,470,108,38),item,opening_action.bind(item))
 		if item == "Taş çal":
 			steal_button = control
-		x += 137
+		x += 116
 	var wooden_rack = TextureRect.new()
 	wooden_rack.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	wooden_rack.texture = preload("res://rack_wood.svg")
-	wooden_rack.position = Vector2(115,540)
-	wooden_rack.size = Vector2(1050,170)
+	wooden_rack.position = Vector2(210,540)
+	wooden_rack.size = Vector2(860,170)
 	var wood_material = ShaderMaterial.new()
 	wood_material.shader = preload("res://wood_real.gdshader")
 	wooden_rack.material = wood_material
 	wooden_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wooden_rack)
 	rack = GridContainer.new()
-	rack.position = Vector2(235,550)
+	rack.position = Vector2(236,550)
 	rack.columns = 15
 	rack.add_theme_constant_override("h_separation",2)
 	rack.add_theme_constant_override("v_separation",4)
 	add_child(rack)
-	button_at(Rect2(10,545,100,45),"Seri diz",action.bind("Seri diz"))
-	button_at(Rect2(10,598,100,45),"Çift diz",action.bind("Çift diz"))
-	button_at(Rect2(10,651,100,45),"Renk diz",action.bind("Diz"))
+	button_at(Rect2(85,545,110,45),"Seri diz",action.bind("Seri diz"))
+	button_at(Rect2(85,598,110,45),"Çift diz",action.bind("Çift diz"))
+	button_at(Rect2(85,651,110,45),"Renk diz",action.bind("Diz"))
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
@@ -645,8 +652,8 @@ func adapt_layout():
 		elif child == rack:
 			child.position = original.position + Vector2(extra.x * 0.5,extra.y)
 		elif child is TextureRect:
-			child.position = original.position + Vector2(0,extra.y)
-			child.size = original.size + Vector2(extra.x,0)
+			child.position = original.position + Vector2(extra.x * 0.5,extra.y)
+			child.size = original.size
 		else:
 			var center = original.get_center()
 			var horizontal = clampf((center.x-100.0)/1080.0,0.0,1.0)
