@@ -20,6 +20,8 @@ var meld_surface: HFlowContainer
 var discard_zone: Button
 var live_score: Label
 var steal_button: Button
+var rack_snapshot: Array = []
+var meld_snapshot: Array = []
 const Rules = preload("res://rules.gd")
 func panel_at(rect: Rect2, color: Color, edge: Color) -> Panel:
 	var p = Panel.new()
@@ -126,78 +128,18 @@ func refresh():
 	stock_button.disabled = busy or game.finished or game.drawn or game.turn != 0
 	previous_button.disabled = stock_button.disabled or game.discards[3].is_empty()
 	discard_zone.disabled = busy or game.finished or not game.drawn or game.turn != 0
-	for child in rack.get_children():
-		rack.remove_child(child)
-		child.queue_free()
-	for i in range(game.hands[0].size()):
-		var t = game.hands[0][i]
-		var b = Button.new()
-		b.text = "★" if t.fake else str(t.number)
-		b.custom_minimum_size = Vector2(62,74)
-		var style = StyleBoxFlat.new()
-		style.bg_color = Color("#f5e8cc")
-		style.border_color = Color("#b69b71")
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(8)
-		style.shadow_color = Color("#00000066")
-		style.shadow_size = 4
-		b.add_theme_stylebox_override("normal",style)
-		var active = style.duplicate()
-		active.bg_color = Color("#e8bd63")
-		b.add_theme_stylebox_override("pressed",active)
-		b.add_theme_stylebox_override("hover",style)
-		b.add_theme_stylebox_override("hover_pressed",active)
-		b.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-		b.add_theme_font_size_override("font_size",32)
-		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
-		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
-		b.add_theme_color_override("font_pressed_color",Color("#222222"))
-		b.add_theme_color_override("font_hover_color",Color.GOLD if t.fake else colors[t.color])
-		preload("res://tile_style.gd").apply(b,Color.GOLD if t.fake else colors[t.color])
-		b.toggle_mode = true
-		b.button_pressed = i in group_selection or i == selected
-		for group in pending_groups:
-			if i in group:
-				b.button_pressed = true
-		b.pressed.connect(select_tile.bind(i))
-		rack.add_child(b)
-		b.set_script(preload("res://tile_drag.gd"))
-		b.set("arena",self)
-		b.set("tile_index",i)
+	if rack_snapshot != game.hands[0]:
+		rack_snapshot = game.hands[0].duplicate(true)
+		rebuild_rack()
+	else:
+		refresh_selection()
 	for p in range(1,4):
 		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
 	stock_button.text = "Taş çek\n%d kaldı" % game.stock.size()
 	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
-	for child in meld_surface.get_children():
-		meld_surface.remove_child(child)
-		child.queue_free()
-	var lines: Array[String] = []
-	meld_picker.clear()
-	for owner in range(4):
-		for g in range(game.table_groups[owner].size()):
-			var names: Array[String] = []
-			for t in game.table_groups[owner][g]:
-				names.append(str(t.number))
-			meld_picker.add_item("%d: %s" % [owner+1,"-".join(names)],owner*100+g)
-			lines.append("["+" ".join(names)+"]")
-			var group_box = HBoxContainer.new()
-			group_box.add_theme_constant_override("separation",2)
-			meld_surface.add_child(group_box)
-			for t in game.table_groups[owner][g]:
-				var tile = Button.new()
-				tile.text = "★" if t.fake else str(t.number)
-				tile.custom_minimum_size = Vector2(30,42)
-				var face = StyleBoxFlat.new()
-				face.bg_color = Color("#f4e7cd")
-				face.set_corner_radius_all(4)
-				tile.add_theme_stylebox_override("normal",face)
-				tile.add_theme_stylebox_override("hover",face)
-				var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
-				tile.add_theme_color_override("font_color",Color("#a76b00") if t.fake else palette[t.color])
-				preload("res://tile_style.gd").apply(tile,Color("#a76b00") if t.fake else palette[t.color])
-				tile.pressed.connect(process_meld.bind(owner,g))
-				group_box.add_child(tile)
-	table_view.text = "Açılan perler" if not lines.is_empty() else "Henüz açılan per yok"
+	if meld_snapshot != game.table_groups:
+		meld_snapshot = game.table_groups.duplicate(true)
+		rebuild_melds()
 	if game.finished:
 		status.text = "Taşlar tükendi | Puanlar: %s" % str(game.scores) if game.winner < 0 else "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
@@ -212,7 +154,8 @@ func select_tile(i):
 		selected = -1
 	else:
 		group_selection.append(i)
-	refresh()
+	refresh_selection()
+	update_live_score()
 func action(item):
 	if busy:
 		return
@@ -418,3 +361,67 @@ func update_live_score():
 		else:
 			total += maxi(0,Rules.meld_score(tiles,game.joker))
 	live_score.text = "El açıldı" if game.opened[0] else "Seri: %d / 101  •  Eksik: %d\nÇift: %d / 5" % [total,maxi(0,101-total),pairs]
+
+func rebuild_rack():
+	for child in rack.get_children():
+		rack.remove_child(child)
+		child.queue_free()
+	for i in range(game.hands[0].size()):
+		var t = game.hands[0][i]
+		var b = Button.new()
+		b.text = "★" if t.fake else str(t.number)
+		b.custom_minimum_size = Vector2(62,74)
+		b.add_theme_font_size_override("font_size",32)
+		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+		preload("res://tile_style.gd").apply(b,Color.GOLD if t.fake else colors[t.color])
+		b.toggle_mode = true
+		b.button_pressed = i in group_selection or i == selected
+		for group in pending_groups:
+			if i in group:
+				b.button_pressed = true
+		b.pressed.connect(select_tile.bind(i))
+		rack.add_child(b)
+		b.set_script(preload("res://tile_drag.gd"))
+		b.set("arena",self)
+		b.set("tile_index",i)
+
+func rebuild_melds():
+	for child in meld_surface.get_children():
+		meld_surface.remove_child(child)
+		child.queue_free()
+	var lines: Array[String] = []
+	meld_picker.clear()
+	for owner in range(4):
+		for g in range(game.table_groups[owner].size()):
+			var names: Array[String] = []
+			for t in game.table_groups[owner][g]:
+				names.append(str(t.number))
+			meld_picker.add_item("%d: %s" % [owner+1,"-".join(names)],owner*100+g)
+			lines.append("["+" ".join(names)+"]")
+			var group_box = HBoxContainer.new()
+			group_box.add_theme_constant_override("separation",2)
+			meld_surface.add_child(group_box)
+			for t in game.table_groups[owner][g]:
+				var tile = Button.new()
+				tile.text = "★" if t.fake else str(t.number)
+				tile.custom_minimum_size = Vector2(30,42)
+				var face = StyleBoxFlat.new()
+				face.bg_color = Color("#f4e7cd")
+				face.set_corner_radius_all(4)
+				tile.add_theme_stylebox_override("normal",face)
+				tile.add_theme_stylebox_override("hover",face)
+				var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
+				tile.add_theme_color_override("font_color",Color("#a76b00") if t.fake else palette[t.color])
+				preload("res://tile_style.gd").apply(tile,Color("#a76b00") if t.fake else palette[t.color])
+				tile.pressed.connect(process_meld.bind(owner,g))
+				group_box.add_child(tile)
+	table_view.text = "Açılan perler" if not lines.is_empty() else "Henüz açılan per yok"
+
+func refresh_selection():
+	for i in range(rack.get_child_count()):
+		var b = rack.get_child(i)
+		var active = i in group_selection or i == selected
+		for group in pending_groups:
+			if i in group:
+				active = true
+		b.set_pressed_no_signal(active)
