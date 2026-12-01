@@ -1,6 +1,6 @@
 extends RefCounted
 const PATH = "user://arena_profile.dat"
-const PRICES = {"Bordo":0,"Gece":500,"Zümrüt":750}
+const PRICES = {"Bordo":0,"Gece":500,"Zümrüt":750,"Obsidyen":1500,"Kraliyet":2000,"Ejderha":3000}
 var data: Dictionary = {"xp":0,"gold":0,"wins":0,"played":0,"streak":0,"best":0,"day":"","daily_played":0,"daily_wins":0,"claimed":[],"owned":["Bordo"],"theme":"Bordo","season":"","season_xp":0,"season_claimed":[],"sound":true,"vibration":true,"speed":1.0}
 func load_data():
 	if FileAccess.file_exists(PATH):
