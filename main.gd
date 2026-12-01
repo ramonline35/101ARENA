@@ -105,7 +105,9 @@ func _ready():
 	rack.add_theme_constant_override("h_separation",4)
 	rack.add_theme_constant_override("v_separation",4)
 	add_child(rack)
-	button_at(Rect2(20,590,85,60),"Diz",action.bind("Diz"))
+	button_at(Rect2(10,545,100,45),"Seri diz",action.bind("Seri diz"))
+	button_at(Rect2(10,598,100,45),"Çift diz",action.bind("Çift diz"))
+	button_at(Rect2(10,651,100,45),"Renk diz",action.bind("Diz"))
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
@@ -217,6 +219,8 @@ func action(item):
 			game.draw_tile(0)
 		"Yerden al":
 			game.draw_tile(0,true)
+		"Seri diz", "Çift diz":
+			game.hands[0] = preload("res://rack_sort.gd").arrange(game.hands[0],game.joker,item == "Çift diz")
 		"Diz":
 			game.hands[0].sort_custom(func(a,b): return a.color*20+a.number < b.color*20+b.number)
 		"Seçili taşı at":
@@ -330,7 +334,7 @@ func show_menu():
 	menu = PanelContainer.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color("#102e25")
+	style.bg_color = Color("#321018")
 	menu.add_theme_stylebox_override("panel",style)
 	add_child(menu)
 	var center = CenterContainer.new()
@@ -339,10 +343,16 @@ func show_menu():
 	stack.add_theme_constant_override("separation",20)
 	center.add_child(stack)
 	var heading = Label.new()
-	heading.text = "101 ARENA"
+	heading.text = "☪  101 ARENA"
+	heading.add_theme_color_override("font_color",Color("#f4d49a"))
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size",64)
 	stack.add_child(heading)
+	var brand = Label.new()
+	brand.text = "15 LABS GAMES"
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand.add_theme_font_size_override("font_size",26)
+	stack.add_child(brand)
 	for mode in ["Klasik Arena","Çılgın Arena"]:
 		var button = Button.new()
 		button.text = mode
