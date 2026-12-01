@@ -1,6 +1,12 @@
 extends RefCounted
 const Rules = preload("res://rules.gd")
 static func arrange(hand: Array,joker: Dictionary,pairs: bool) -> Array:
+	var result: Array = []
+	for group in groups(hand,joker,pairs):
+		result.append_array(group)
+	return result
+
+static func groups(hand: Array,joker: Dictionary,pairs: bool) -> Array:
 	var pool = hand.duplicate()
 	var result: Array = []
 	while pool.size() >= (2 if pairs else 3):
@@ -28,10 +34,11 @@ static func arrange(hand: Array,joker: Dictionary,pairs: bool) -> Array:
 		for i in best:
 			group.append(pool[i])
 		group.sort_custom(func(a,b): return a.number*4+a.color < b.number*4+b.color)
-		result.append_array(group)
+		result.append(group)
 		best.reverse()
 		for i in best:
 			pool.remove_at(i)
 	pool.sort_custom(func(a,b): return a.color*20+a.number < b.color*20+b.number)
-	result.append_array(pool)
+	if not pool.is_empty():
+		result.append(pool)
 	return result
