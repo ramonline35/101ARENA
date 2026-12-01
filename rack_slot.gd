@@ -2,6 +2,13 @@ extends Control
 var arena: Control
 var slot_index: int
 func _can_drop_data(_position: Vector2,data: Variant) -> bool:
-	return not arena.busy and not arena.game.finished and data is Dictionary and data.has("tile")
+	if not data is Dictionary or arena.busy or arena.game.finished:
+		return false
+	if data.has("stock"):
+		return arena.can_draw_stock()
+	return data.has("tile") and not arena.drawing_stock
 func _drop_data(_position: Vector2,data: Variant):
-	arena.move_to_slot(data.tile,slot_index)
+	if data.has("stock"):
+		arena.draw_stock_to_slot(slot_index)
+	else:
+		arena.move_to_slot(data.tile,slot_index)
