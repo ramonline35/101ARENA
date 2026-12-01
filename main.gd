@@ -26,6 +26,7 @@ var indicator_card: Button
 var result_panel: PanelContainer
 var pile_signatures: Array = [[],[],[],[]]
 var stock_tap_time := -1000
+var previous_tap_time := -1000
 var drawing_stock := false
 var rival_icons: Array[Label] = []
 var previous_button: Button
@@ -89,7 +90,7 @@ func _ready():
 	label_at(Rect2(20,31,240,23),"15 LABS GAMES  ☪",15)
 	status = label_at(Rect2(265,8,790,46),"",20)
 	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
-	for rect in [Rect2(12,240,150,88),Rect2(550,58,180,78),Rect2(1118,240,150,88)]:
+	for rect in [Rect2(1118,240,150,88),Rect2(550,58,180,78),Rect2(12,240,150,88)]:
 		panel_at(rect,Color("#240d10"),Color("#d6a54d"))
 		rival_cards.append(label_at(Rect2(rect.position + Vector2(0,28),rect.size-Vector2(0,28)),"",18))
 		rival_icons.append(label_at(Rect2(rect.position,Vector2(rect.size.x,30)),"●  ▰ ▰ ▰",22))
@@ -108,12 +109,13 @@ func _ready():
 	stock_button.set("arena",self)
 	stock_button.text = ""
 	previous_button = button_at(Rect2(625,330,145,90),"Yerden al",action.bind("Yerden al"))
+	previous_button.hide()
 	discard_zone = button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
 	discard_zone.set_script(preload("res://discard_drop.gd"))
 	discard_zone.set("arena",self)
 	opening_label = label_at(Rect2(215,443,850,25),"",16)
 	turn_hint = label_at(Rect2(230,300,820,30),"",20)
-	for rect in [Rect2(985,340,80,70),Rect2(185,240,70,65),Rect2(745,75,70,65),Rect2(1025,240,70,65)]:
+	for rect in [Rect2(985,340,80,70),Rect2(1025,240,70,65),Rect2(745,75,70,65),Rect2(185,240,70,65)]:
 		var card = label_at(rect,"",18)
 		discard_cards.append(card)
 	indicator_card = button_at(Rect2(390,335,58,78),"",func(): pass)
@@ -182,7 +184,7 @@ func refresh():
 		refresh_selection()
 	update_live_score()
 	for p in range(1,4):
-		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
+		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Efe","Deniz","Mert"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
 	render_stock()
 	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 	indicator_card.text = str(game.indicator.number)
@@ -704,12 +706,12 @@ func stock_tapped():
 		stock_tap_time = now
 		turn_hint.text = "Taşı sürükleyin veya çift dokunun."
 
-func draw_stock_to_slot(slot: int = -1):
-	if not can_draw_stock():
+func draw_stock_to_slot(slot: int = -1, previous: bool = false):
+	if not (can_draw_previous() if previous else can_draw_stock()):
 		return
 	drawing_stock = true
 	stock_button.disabled = true
-	if not game.draw_tile(0):
+	if not game.draw_tile(0,previous):
 		drawing_stock = false
 		refresh()
 		return
@@ -722,7 +724,7 @@ func draw_stock_to_slot(slot: int = -1):
 	var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 	preload("res://tile_style.gd").apply(flying,Color.GOLD if tile.fake else palette[tile.color])
 	add_child(flying)
-	flying.position = stock_button.position
+	flying.position = discard_cards[3].position if previous else stock_button.position
 	var destination = rack.position + Vector2(maxi(target,0)%15*54,int(maxi(target,0)/15)*78)
 	var tween = create_tween()
 	tween.tween_property(flying,"position",destination,0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -769,7 +771,7 @@ func render_stock():
 func render_discard(p: int):
 	var pile = game.discards[p]
 	var card = discard_cards[p]
-	if pile_signatures[p] == pile and card.get_child_count() > 0:
+	if p != 3 and pile_signatures[p] == pile and card.get_child_count() > 0:
 		return
 	pile_signatures[p] = pile.duplicate(true)
 	for child in card.get_children():
@@ -791,6 +793,12 @@ func render_discard(p: int):
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		preload("res://tile_style.gd").apply(face,Color.GOLD if t.fake else palette[t.color])
 		card.add_child(face)
+		if p == 3 and i == pile.size()-1:
+			face.mouse_filter = Control.MOUSE_FILTER_STOP
+			face.set_script(preload("res://stock_drag.gd"))
+			face.set("arena",self)
+			face.set("from_discard",true)
+			face.pressed.connect(discard_tapped)
 		if i == pile.size()-1:
 			face.modulate.a = 0.0
 			var tween = create_tween()
@@ -818,7 +826,7 @@ func show_results():
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size",32)
 	stack.add_child(heading)
-	var names = ["Siz","Mert","Deniz","Efe"]
+	var names = ["Siz","Efe","Deniz","Mert"]
 	var winner = Label.new()
 	winner.text = "Taşlar tükendi" if game.winner < 0 else "Kazanan: "+names[game.winner]
 	stack.add_child(winner)
@@ -850,3 +858,17 @@ func result_action(title: String):
 	refresh()
 	if title == "Ana menü":
 		show_menu()
+
+func can_draw_previous() -> bool:
+	return not busy and not drawing_stock and not game.finished and not game.drawn and game.turn == 0 and not game.discards[3].is_empty()
+
+func discard_tapped():
+	if not can_draw_previous():
+		return
+	var now = Time.get_ticks_msec()
+	if now - previous_tap_time <= 450:
+		previous_tap_time = -1000
+		draw_stock_to_slot(-1,true)
+	else:
+		previous_tap_time = now
+		turn_hint.text = "Son atılan taşı sürükleyin veya çift dokunun."
