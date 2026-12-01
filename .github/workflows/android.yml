@@ -40,7 +40,8 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           ls -l ~/.local/share/godot/export_templates/4.4.1.stable/android* 
-          ./godot --headless --verbose --path . --export-debug Android build/101ARENA.apk
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          ./godot --headless --verbose --path . --export-debug Android "$PWD/build/101ARENA.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: 101ARENA-debug
