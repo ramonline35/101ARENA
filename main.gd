@@ -12,6 +12,8 @@ var meld_picker: OptionButton
 var opponents: Label
 var table_view: Label
 var menu: PanelContainer
+var transition_layer: ColorRect
+var transitioning := false
 var sound: AudioStreamPlayer
 var rival_cards: Array[Label] = []
 var stock_button: Button
@@ -138,6 +140,7 @@ func _ready():
 	rack_slots.clear()
 	refresh()
 	show_menu()
+	play_intro()
 func refresh():
 	steal_button.visible = game.crazy_mode
 	target_picker.visible = game.crazy_mode
@@ -185,14 +188,19 @@ func select_tile(i):
 	refresh_selection()
 	update_live_score()
 func action(item):
-	if busy:
+	if busy or transitioning:
 		return
 	group_selection.clear()
 	pending_groups.clear()
 	opening_label.text = ""
 	match item:
 		"Yeni oyun":
+			await fade_screen(true)
 			game.start()
+			rack_slots.clear()
+			selected = -1
+			refresh()
+			await fade_screen(false)
 		"Taş çek":
 			if not game.draw_tile(0):
 				opening_label.text = "Şu anda taş çekemezsiniz."
@@ -382,10 +390,12 @@ func show_menu():
 	stack.add_theme_constant_override("separation",20)
 	center.add_child(stack)
 	var heading = Label.new()
-	heading.text = "☪  101 ARENA"
+	heading.text = "101 ARENA"
 	heading.add_theme_color_override("font_color",Color("#f4d49a"))
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size",64)
+	heading.add_theme_font_size_override("font_size",92)
+	heading.add_theme_color_override("font_shadow_color",Color("#100509"))
+	heading.add_theme_constant_override("shadow_offset_y",4)
 	stack.add_child(heading)
 	var brand = Label.new()
 	brand.text = "15 LABS GAMES"
@@ -400,10 +410,15 @@ func show_menu():
 		stack.add_child(button)
 
 func start_mode(mode):
+	if transitioning:
+		return
+	await fade_screen(true)
 	game.crazy_mode = mode == "Çılgın Arena"
 	game.start()
 	menu.queue_free()
+	rack_slots.clear()
 	refresh()
+	await fade_screen(false)
 
 func process_meld(owner: int, group: int):
 	if busy:
@@ -546,3 +561,59 @@ func append_valid_run(groups: Array,run: Array):
 		tiles.append(game.hands[0][index])
 	if valid_group(tiles):
 		groups.append(run.duplicate())
+
+func ensure_transition():
+	if is_instance_valid(transition_layer):
+		return
+	var layer = CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	transition_layer = ColorRect.new()
+	transition_layer.color = Color.BLACK
+	transition_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	transition_layer.modulate.a = 0.0
+	transition_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(transition_layer)
+
+func fade_screen(dark: bool):
+	ensure_transition()
+	transitioning = true
+	transition_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tween = create_tween()
+	tween.tween_property(transition_layer,"modulate:a",1.0 if dark else 0.0,0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tween.finished
+	if not dark:
+		transition_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		transitioning = false
+
+func play_intro():
+	ensure_transition()
+	transitioning = true
+	transition_layer.modulate.a = 1.0
+	transition_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var brand = VBoxContainer.new()
+	brand.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	brand.position = Vector2(340,180)
+	brand.size = Vector2(600,360)
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	transition_layer.add_child(brand)
+	var mark = Label.new()
+	mark.text = "☪"
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.add_theme_font_size_override("font_size",150)
+	mark.add_theme_color_override("font_color",Color("#f5e3bb"))
+	brand.add_child(mark)
+	var wordmark = Label.new()
+	wordmark.text = "15 LABS GAMES"
+	wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wordmark.add_theme_font_size_override("font_size",48)
+	brand.add_child(wordmark)
+	brand.modulate.a = 0.0
+	var tween = create_tween()
+	tween.tween_property(brand,"modulate:a",1.0,0.45)
+	tween.tween_interval(0.65)
+	tween.tween_property(brand,"modulate:a",0.0,0.35)
+	await tween.finished
+	brand.queue_free()
+	await fade_screen(false)
