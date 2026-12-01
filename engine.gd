@@ -133,9 +133,9 @@ func bot_discard(p: int) -> int:
 			if b.wild:
 				continue
 			if a.number == b.number:
-				value += 3.0
+				value += 5.0 if p == 2 else 3.0
 			elif a.color == b.color and absi(a.number-b.number) <= 2:
-				value += 4.0 if absi(a.number-b.number)==1 else 2.0
+				value += (5.0 if p == 1 else 4.0) if absi(a.number-b.number)==1 else 2.0
 		if difficulty >= 2 and not a.wild:
 			for owner in range(4):
 				for group in table_groups[owner]:
@@ -148,7 +148,7 @@ func bot_discard(p: int) -> int:
 			for tile in discards[(p+1)%4]:
 				if tile == hand[i]:
 					value -= 2.0
-		value -= a.number * 0.05
+		value -= a.number * (0.15 if p == 3 else 0.05)
 		if value < lowest:
 			lowest = value
 			best = i
