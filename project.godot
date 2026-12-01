@@ -1,5 +1,8 @@
 config_version=5
 [application]
+boot_splash/image="res://branding.svg"
+boot_splash/bg_color=Color(0.196,0.063,0.094,1)
+boot_splash/show_image=true
 config/name="101 ARENA"
 run/main_scene="res://main.tscn"
 [display]
