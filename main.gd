@@ -1,0 +1,81 @@
+extends Control
+var game = preload("res://engine.gd").new()
+var rack: GridContainer
+var status: Label
+var selected := -1
+var busy := false
+func _ready():
+	var bg = ColorRect.new()
+	bg.color = Color("#103b34")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var panel = VBoxContainer.new()
+	panel.position = Vector2(40,30)
+	panel.size = Vector2(1200,660)
+	panel.add_theme_constant_override("separation",18)
+	add_child(panel)
+	var title = Label.new()
+	title.text = "101 ARENA  •  15 LABS"
+	title.add_theme_font_size_override("font_size",36)
+	panel.add_child(title)
+	status = Label.new()
+	status.add_theme_font_size_override("font_size",24)
+	panel.add_child(status)
+	var actions = HBoxContainer.new()
+	panel.add_child(actions)
+	for item in ["Yeni oyun","Taş çek","Yerden al","Seçili taşı at","Diz"]:
+		var b = Button.new()
+		b.text = item
+		b.custom_minimum_size = Vector2(190,65)
+		b.pressed.connect(action.bind(item))
+		actions.add_child(b)
+	rack = GridContainer.new()
+	rack.columns = 11
+	panel.add_child(rack)
+	game.start()
+	refresh()
+func refresh():
+	for child in rack.get_children():
+		rack.remove_child(child)
+		child.queue_free()
+	for i in range(game.hands[0].size()):
+		var t = game.hands[0][i]
+		var b = Button.new()
+		b.text = "★" if t.fake else str(t.number)
+		b.custom_minimum_size = Vector2(100,95)
+		b.add_theme_font_size_override("font_size",32)
+		var colors = [Color("#ff7777"),Color("#8fcaff"),Color("#ffdc75"),Color.WHITE]
+		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
+		b.toggle_mode = true
+		b.button_pressed = i == selected
+		b.pressed.connect(select_tile.bind(i))
+		rack.add_child(b)
+	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
+func select_tile(i):
+	selected = i
+	refresh()
+func action(item):
+	if busy:
+		return
+	match item:
+		"Yeni oyun":
+			game.start()
+		"Taş çek":
+			game.draw_tile(0)
+		"Yerden al":
+			game.draw_tile(0,true)
+		"Diz":
+			game.hands[0].sort_custom(func(a,b): return a.color*20+a.number < b.color*20+b.number)
+		"Seçili taşı at":
+			if game.discard(0,selected):
+				busy = true
+				selected = -1
+				refresh()
+				for p in range(1,4):
+					await get_tree().create_timer(0.35).timeout
+					if not game.draw_tile(p):
+						break
+					game.discard(p,randi_range(0,game.hands[p].size()-1))
+				busy = false
+	selected = -1
+	refresh()
