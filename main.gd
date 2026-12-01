@@ -13,68 +13,81 @@ var opponents: Label
 var table_view: Label
 var menu: PanelContainer
 var sound: AudioStreamPlayer
+var rival_cards: Array[Label] = []
+var stock_button: Button
+var previous_button: Button
+func panel_at(rect: Rect2, color: Color, edge: Color) -> Panel:
+	var p = Panel.new()
+	p.position = rect.position
+	p.size = rect.size
+	var style = StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = edge
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(18)
+	style.shadow_size = 5
+	p.add_theme_stylebox_override("panel",style)
+	add_child(p)
+	return p
+
+func label_at(rect: Rect2, value: String, font_size: int) -> Label:
+	var l = Label.new()
+	l.position = rect.position
+	l.size = rect.size
+	l.text = value
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size",font_size)
+	add_child(l)
+	return l
+
+func button_at(rect: Rect2, value: String, callback: Callable) -> Button:
+	var b = Button.new()
+	b.position = rect.position
+	b.size = rect.size
+	b.text = value
+	b.pressed.connect(callback)
+	add_child(b)
+	return b
+
 func _ready():
-	var bg = ColorRect.new()
-	bg.color = Color("#174c39")
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var panel = VBoxContainer.new()
-	panel.position = Vector2(40,18)
-	panel.size = Vector2(1200,660)
-	panel.add_theme_constant_override("separation",8)
-	add_child(panel)
-	var title = Label.new()
-	title.text = "101 ARENA  •  15 LABS"
-	title.add_theme_font_size_override("font_size",36)
-	panel.add_child(title)
-	status = Label.new()
-	status.add_theme_font_size_override("font_size",24)
-	panel.add_child(status)
-	opponents = Label.new()
-	opponents.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	opponents.add_theme_font_size_override("font_size",24)
-	panel.add_child(opponents)
-	table_view = Label.new()
-	table_view.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	table_view.custom_minimum_size.y = 70
-	panel.add_child(table_view)
-	var actions = HBoxContainer.new()
-	panel.add_child(actions)
-	for item in ["Yeni oyun","Taş çek","Yerden al","Seçili taşı at","Diz"]:
-		var b = Button.new()
-		b.text = item
-		b.custom_minimum_size = Vector2(190,42)
-		b.pressed.connect(action.bind(item))
-		actions.add_child(b)
-	var opening_actions = HBoxContainer.new()
-	panel.add_child(opening_actions)
-	for item in ["Per ekle","101 aç","Çift aç","Temizle","Çılgın mod","Taş çal","Taş işle"]:
-		var b = Button.new()
-		b.text = item
-		b.custom_minimum_size = Vector2(140,38)
-		b.pressed.connect(opening_action.bind(item))
-		opening_actions.add_child(b)
-	var choices = HBoxContainer.new()
-	panel.add_child(choices)
+	panel_at(Rect2(0,0,1280,720),Color("#101b19"),Color("#101b19"))
+	panel_at(Rect2(18,64,1244,465),Color("#754522"),Color("#b27b42"))
+	panel_at(Rect2(35,81,1210,430),Color("#205c43"),Color("#123b2c"))
+	label_at(Rect2(20,8,240,46),"101 ARENA",30)
+	status = label_at(Rect2(265,8,790,46),"",20)
+	button_at(Rect2(1080,10,175,42),"Yeni oyun",action.bind("Yeni oyun"))
+	for rect in [Rect2(45,205,160,105),Rect2(550,85,180,85),Rect2(1075,205,160,105)]:
+		panel_at(rect,Color("#14382c"),Color("#9c8553"))
+		rival_cards.append(label_at(rect,"",20))
+	table_view = label_at(Rect2(235,185,810,140),"",19)
+	table_view.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stock_button = button_at(Rect2(470,340,145,80),"Taş çek",action.bind("Taş çek"))
+	previous_button = button_at(Rect2(625,340,145,80),"Yerden al",action.bind("Yerden al"))
+	button_at(Rect2(800,340,180,80),"Taş at",action.bind("Seçili taşı at"))
+	opening_label = label_at(Rect2(215,425,850,36),"",18)
 	target_picker = OptionButton.new()
+	target_picker.position = Vector2(45,470)
+	target_picker.size = Vector2(145,38)
 	for p in range(1,4):
 		target_picker.add_item("Rakip %d" % p,p)
-	choices.add_child(target_picker)
+	add_child(target_picker)
 	meld_picker = OptionButton.new()
-	choices.add_child(meld_picker)
-	opening_label = Label.new()
-	panel.add_child(opening_label)
+	meld_picker.position = Vector2(1030,470)
+	meld_picker.size = Vector2(200,38)
+	add_child(meld_picker)
+	var x = 200
+	for item in ["Per ekle","101 aç","Çift aç","Temizle","Taş çal","Taş işle"]:
+		button_at(Rect2(x,470,130,38),item,opening_action.bind(item))
+		x += 137
+	panel_at(Rect2(115,540,1050,170),Color("#754322"),Color("#bf8b50"))
 	rack = GridContainer.new()
-	rack.columns = 11
-	var wood = PanelContainer.new()
-	var wood_style = StyleBoxFlat.new()
-	wood_style.bg_color = Color("#754322")
-	wood_style.border_color = Color("#b77b42")
-	wood_style.set_border_width_all(8)
-	wood_style.set_corner_radius_all(12)
-	wood.add_theme_stylebox_override("panel",wood_style)
-	panel.add_child(wood)
-	wood.add_child(rack)
+	rack.position = Vector2(145,550)
+	rack.columns = 15
+	rack.add_theme_constant_override("h_separation",4)
+	rack.add_theme_constant_override("v_separation",4)
+	add_child(rack)
+	button_at(Rect2(20,590,85,60),"Diz",action.bind("Diz"))
 	sound = AudioStreamPlayer.new()
 	add_child(sound)
 	sound.stream = make_click()
@@ -89,7 +102,7 @@ func refresh():
 		var t = game.hands[0][i]
 		var b = Button.new()
 		b.text = "★" if t.fake else str(t.number)
-		b.custom_minimum_size = Vector2(96,66)
+		b.custom_minimum_size = Vector2(62,74)
 		var style = StyleBoxFlat.new()
 		style.bg_color = Color("#f5e8cc")
 		style.border_color = Color("#b69b71")
@@ -117,7 +130,10 @@ func refresh():
 		b.set_script(preload("res://tile_drag.gd"))
 		b.set("arena",self)
 		b.set("tile_index",i)
-	opponents.text = "● Mert  %d taş     ● Deniz  %d taş     ● Efe  %d taş" % [game.hands[1].size(),game.hands[2].size(),game.hands[3].size()]
+	for p in range(1,4):
+		rival_cards[p-1].text = "%s%s\n%d taş%s" % ["▶ " if game.turn == p else "",["Mert","Deniz","Efe"][p-1],game.hands[p].size()," • Açtı" if game.opened[p] else ""]
+	stock_button.text = "Taş çek\n%d kaldı" % game.stock.size()
+	previous_button.text = "Yerden al\n%s" % (str(game.discards[3].back().number) if not game.discards[3].is_empty() else "—")
 	var lines: Array[String] = []
 	meld_picker.clear()
 	for owner in range(4):
