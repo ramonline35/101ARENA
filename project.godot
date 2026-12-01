@@ -2,7 +2,7 @@ config_version=5
 [application]
 config/icon="res://arena_icon.svg"
 boot_splash/image="res://branding.svg"
-boot_splash/bg_color=Color(0,0,0,1)
+boot_splash/bg_color=Color(0.196,0.063,0.094,1)
 boot_splash/show_image=false
 config/name="101 ARENA"
 run/main_scene="res://main.tscn"
