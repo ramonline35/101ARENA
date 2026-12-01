@@ -121,7 +121,18 @@ func _ready():
 		discard_cards.append(card)
 	indicator_card = button_at(Rect2(545,296,58,78),"",func(): pass)
 	indicator_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	live_score = label_at(Rect2(190,380,185,75),"",20)
+	var score_badge = panel_at(Rect2(210,510,225,30),Color("#38201a"),Color("#d6a54d"))
+	score_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var score_skin = score_badge.get_theme_stylebox("panel") as StyleBoxFlat
+	score_skin.shadow_size = 5
+	score_skin.shadow_offset = Vector2(0,3)
+	score_skin.border_width_top = 2
+	score_skin.border_width_bottom = 4
+	score_skin.set_corner_radius_all(8)
+	live_score = label_at(Rect2(210,510,225,30),"",15)
+	live_score.add_theme_color_override("font_color",Color("#ffe2a0"))
+	live_score.add_theme_color_override("font_shadow_color",Color("#100509"))
+	live_score.add_theme_constant_override("shadow_offset_y",2)
 	target_picker = OptionButton.new()
 	target_picker.position = Vector2(180,425)
 	target_picker.size = Vector2(145,38)
@@ -505,7 +516,7 @@ func update_live_score():
 				pairs += 1
 		else:
 			total += maxi(0,Rules.meld_score(tiles,game.joker))
-	live_score.text = "El açıldı" if game.opened[0] else "Seri: %d / 101  •  Eksik: %d\nÇift: %d / 5" % [total,maxi(0,101-total),pairs]
+	live_score.text = "El açıldı" if game.opened[0] else "Seri: %d/101  •  Çift: %d/5" % [total,pairs]
 
 func rebuild_rack():
 	for child in rack.get_children():
