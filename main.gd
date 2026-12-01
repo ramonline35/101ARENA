@@ -129,7 +129,7 @@ func refresh():
 			lines.append("["+" ".join(names)+"]")
 	table_view.text = "Açılan perler: " + ("  ".join(lines) if not lines.is_empty() else "Henüz açılmadı")
 	if game.finished:
-		status.text = "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
+		status.text = "Taşlar tükendi | Puanlar: %s" % str(game.scores) if game.winner < 0 else "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
 	status.text = "Kalan: %d | Gösterge: %d | Sıra: %s | Önceki taş: %s" % [game.stock.size(),game.indicator.number,"Siz" if game.turn == 0 else "Rakip",str(game.discards[3].back().number) if not game.discards[3].is_empty() else "-"]
 func select_tile(i):
@@ -193,7 +193,7 @@ func opening_action(item):
 				pending_groups.clear()
 				group_selection.clear()
 				selected = -1
-				opening_label.text = "Rakiple taş değiştirildi."
+				opening_label.text = "Yakalandın! +50 ceza." if game.caught else "Rakiple taş değiştirildi."
 			else:
 				opening_label.text = "Çılgın modda, taş çektikten sonra bir taş seçin. Her elde bir hak."
 		"Taş işle":
