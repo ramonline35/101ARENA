@@ -7,9 +7,11 @@ var busy := false
 var group_selection: Array = []
 var pending_groups: Array = []
 var opening_label: Label
+var target_picker: OptionButton
+var meld_picker: OptionButton
 func _ready():
 	var bg = ColorRect.new()
-	bg.color = Color("#103b34")
+	bg.color = Color("#174c39")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var panel = VBoxContainer.new()
@@ -34,12 +36,20 @@ func _ready():
 		actions.add_child(b)
 	var opening_actions = HBoxContainer.new()
 	panel.add_child(opening_actions)
-	for item in ["Per ekle","101 aç","Çift aç","Temizle","Çılgın mod","Taş çal"]:
+	for item in ["Per ekle","101 aç","Çift aç","Temizle","Çılgın mod","Taş çal","Taş işle"]:
 		var b = Button.new()
 		b.text = item
-		b.custom_minimum_size = Vector2(155,48)
+		b.custom_minimum_size = Vector2(140,48)
 		b.pressed.connect(opening_action.bind(item))
 		opening_actions.add_child(b)
+	var choices = HBoxContainer.new()
+	panel.add_child(choices)
+	target_picker = OptionButton.new()
+	for p in range(1,4):
+		target_picker.add_item("Rakip %d" % p,p)
+	choices.add_child(target_picker)
+	meld_picker = OptionButton.new()
+	choices.add_child(meld_picker)
 	opening_label = Label.new()
 	panel.add_child(opening_label)
 	rack = GridContainer.new()
@@ -56,8 +66,19 @@ func refresh():
 		var b = Button.new()
 		b.text = "★" if t.fake else str(t.number)
 		b.custom_minimum_size = Vector2(100,95)
+		var style = StyleBoxFlat.new()
+		style.bg_color = Color("#f5e8cc")
+		style.border_color = Color("#b69b71")
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(8)
+		style.shadow_color = Color("#00000066")
+		style.shadow_size = 4
+		b.add_theme_stylebox_override("normal",style)
+		var active = style.duplicate()
+		active.bg_color = Color("#e8bd63")
+		b.add_theme_stylebox_override("pressed",active)
 		b.add_theme_font_size_override("font_size",32)
-		var colors = [Color("#ff7777"),Color("#8fcaff"),Color("#ffdc75"),Color.WHITE]
+		var colors = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
 		b.toggle_mode = true
 		b.button_pressed = i in group_selection or i == selected
@@ -66,6 +87,13 @@ func refresh():
 				b.button_pressed = true
 		b.pressed.connect(select_tile.bind(i))
 		rack.add_child(b)
+	meld_picker.clear()
+	for owner in range(4):
+		for g in range(game.table_groups[owner].size()):
+			var names: Array[String] = []
+			for t in game.table_groups[owner][g]:
+				names.append(str(t.number))
+			meld_picker.add_item("%d: %s" % [owner+1,"-".join(names)],owner*100+g)
 	if game.finished:
 		status.text = "El bitti | Kazanan: %d | Puanlar: %s" % [game.winner+1,str(game.scores)]
 		return
@@ -119,13 +147,22 @@ func opening_action(item):
 			selected = -1
 			opening_label.text = "Çılgın Arena" if game.crazy_mode else "Klasik Arena"
 		"Taş çal":
-			if game.steal_tile(0,1,selected):
+			if game.steal_tile(0,target_picker.get_selected_id(),selected):
 				pending_groups.clear()
 				group_selection.clear()
 				selected = -1
 				opening_label.text = "Rakiple taş değiştirildi."
 			else:
 				opening_label.text = "Çılgın modda, taş çektikten sonra bir taş seçin. Her elde bir hak."
+		"Taş işle":
+			var id = meld_picker.get_selected_id()
+			if id >= 0 and game.add_to_meld(0,int(id/100),id%100,selected):
+				selected = -1
+				pending_groups.clear()
+				group_selection.clear()
+				opening_label.text = "Taş işlendi."
+			else:
+				opening_label.text = "Geçerli bir per ve taş seçin."
 		"Per ekle":
 			if group_selection.size() < 2:
 				opening_label.text = "En az iki taş seçin."
