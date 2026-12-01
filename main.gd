@@ -98,7 +98,12 @@ func _ready():
 		if item == "Taş çal":
 			steal_button = control
 		x += 137
-	panel_at(Rect2(115,540,1050,170),Color("#754322"),Color("#bf8b50"))
+	var wooden_rack = TextureRect.new()
+	wooden_rack.texture = preload("res://rack_wood.svg")
+	wooden_rack.position = Vector2(115,540)
+	wooden_rack.size = Vector2(1050,170)
+	wooden_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wooden_rack)
 	rack = GridContainer.new()
 	rack.position = Vector2(145,550)
 	rack.columns = 15
@@ -148,6 +153,7 @@ func refresh():
 		b.add_theme_color_override("font_color",Color.GOLD if t.fake else colors[t.color])
 		b.add_theme_color_override("font_pressed_color",Color("#222222"))
 		b.add_theme_color_override("font_hover_color",Color.GOLD if t.fake else colors[t.color])
+		preload("res://tile_style.gd").apply(b,Color.GOLD if t.fake else colors[t.color])
 		b.toggle_mode = true
 		b.button_pressed = i in group_selection or i == selected
 		for group in pending_groups:
@@ -188,6 +194,7 @@ func refresh():
 				tile.add_theme_stylebox_override("hover",face)
 				var palette = [Color("#ad2525"),Color("#184f99"),Color("#a76b00"),Color("#222222")]
 				tile.add_theme_color_override("font_color",Color("#a76b00") if t.fake else palette[t.color])
+				preload("res://tile_style.gd").apply(tile,Color("#a76b00") if t.fake else palette[t.color])
 				tile.pressed.connect(process_meld.bind(owner,g))
 				group_box.add_child(tile)
 	table_view.text = "Açılan perler" if not lines.is_empty() else "Henüz açılan per yok"
