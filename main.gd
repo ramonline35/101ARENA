@@ -1,5 +1,7 @@
 extends Control
 var profile = preload("res://arena_profile.gd").new()
+var special_mode := "Klasik Arena"
+var mode_picker: OptionButton
 var history: Array = []
 var history_panel: PanelContainer
 var game = preload("res://engine.gd").new()
@@ -483,7 +485,11 @@ func show_menu():
 	menu.add_child(center)
 	var stack = VBoxContainer.new()
 	stack.add_theme_constant_override("separation",8)
-	center.add_child(stack)
+	var menu_scroll = ScrollContainer.new()
+	menu_scroll.custom_minimum_size = Vector2(420, minf(650,get_viewport_rect().size.y-30))
+	center.add_child(menu_scroll)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_scroll.add_child(stack)
 	var heading = Label.new()
 	heading.text = "101 ARENA"
 	heading.add_theme_color_override("font_color",Color("#f4d49a"))
@@ -531,11 +537,15 @@ func show_menu():
 		resume_button.text = "Oyuna devam et"
 		resume_button.pressed.connect(resume_match)
 		stack.add_child(resume_button)
-	for mode in ["Klasik Arena","Çılgın Arena"]:
+	mode_picker = OptionButton.new()
+	for mode in ["Klasik Arena","Çılgın Arena","Turbo Arena","Ustalar Masası","Antrenman"]:
+		mode_picker.add_item(mode)
+	stack.add_child(mode_picker)
+	for mode in ["Oyunu başlat"]:
 		var button = Button.new()
 		button.text = mode
 		button.custom_minimum_size = Vector2(360,44)
-		button.pressed.connect(start_mode.bind(mode))
+		button.pressed.connect(func(): start_mode(mode_picker.get_item_text(mode_picker.selected)))
 		stack.add_child(button)
 
 func start_mode(mode):
@@ -551,6 +561,14 @@ func start_mode(mode):
 	recorded = false
 	remaining = float(turn_seconds)
 	game.difficulty = difficulty_picker.selected
+	special_mode = mode
+	if mode == "Turbo Arena":
+		turn_seconds = 10
+	elif mode == "Ustalar Masası":
+		game.difficulty = 3
+	elif mode == "Antrenman":
+		turn_seconds = 0
+		game.difficulty = 0
 	game.crazy_mode = mode == "Çılgın Arena"
 	game.start()
 	menu.queue_free()
@@ -919,7 +937,8 @@ func show_results():
 		recorded = true
 		for p in range(4):
 			totals[p] += game.scores[p]
-		profile.record(game.winner == 0)
+		if special_mode != "Antrenman":
+			profile.record(game.winner == 0)
 		stats.played += 1
 		stats.won += int(game.winner == 0)
 		var f = FileAccess.open("user://arena_stats.dat",FileAccess.WRITE)
@@ -1040,7 +1059,7 @@ func save_match():
 		data[key] = game.get(key)
 	var f = FileAccess.open("user://arena_match.dat",FileAccess.WRITE)
 	if f:
-		f.store_var({"game":data,"slots":rack_slots,"round":round_no,"rounds":match_rounds,"totals":totals,"seconds":turn_seconds})
+		f.store_var({"game":data,"slots":rack_slots,"round":round_no,"rounds":match_rounds,"totals":totals,"seconds":turn_seconds,"mode":special_mode})
 
 func resume_match():
 	var f = FileAccess.open("user://arena_match.dat",FileAccess.READ)
@@ -1055,6 +1074,7 @@ func resume_match():
 	match_rounds = data.rounds
 	totals = data.totals
 	turn_seconds = data.seconds
+	special_mode = data.get("mode","Klasik Arena")
 	remaining = float(turn_seconds)
 	recorded = false
 	rack_slots = data.slots
@@ -1066,7 +1086,7 @@ func resume_match():
 
 func apply_profile_settings():
 	var skin = layout_background.get_theme_stylebox("panel") as StyleBoxFlat
-	var colors = {"Bordo":"#210b10","Gece":"#101927","Zümrüt":"#10291f"}
+	var colors = {"Bordo":"#210b10","Gece":"#101927","Zümrüt":"#10291f","Obsidyen":"#111111","Kraliyet":"#19234d","Ejderha":"#481414"}
 	skin.bg_color = Color(colors.get(profile.data.theme,"#210b10"))
 
 func show_profile():
