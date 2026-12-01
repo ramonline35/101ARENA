@@ -4,6 +4,7 @@ var hands: Array = []
 var discards: Array = []
 var indicator: Dictionary
 var joker: Dictionary
+var difficulty := 1
 var turn := 0
 var drawn := true
 var finished := false
@@ -111,6 +112,8 @@ func finish_round(p: int):
 
 func bot_discard(p: int) -> int:
 	var hand: Array = hands[p]
+	if difficulty == 0 and randf() < 0.35:
+		return randi_range(0,hand.size()-1)
 	var best := -1
 	var lowest := INF
 	for i in range(hand.size()):
@@ -128,6 +131,14 @@ func bot_discard(p: int) -> int:
 				value += 3.0
 			elif a.color == b.color and absi(a.number-b.number) <= 2:
 				value += 4.0 if absi(a.number-b.number)==1 else 2.0
+		if difficulty >= 2 and not a.wild:
+			for owner in range(4):
+				for group in table_groups[owner]:
+					if group.size() >= 3:
+						var candidate = group.duplicate()
+						candidate.append(hand[i])
+						if Rules.meld_score(candidate,joker) >= 0:
+							value += 8.0
 		value -= a.number * 0.05
 		if value < lowest:
 			lowest = value
@@ -205,3 +216,16 @@ func bot_process_melds(p: int):
 					break
 			if changed:
 				break
+
+func bot_draw(p: int) -> bool:
+	if difficulty > 0 and not discards[(p+3)%4].is_empty():
+		var candidate = Rules.effective(discards[(p+3)%4].back(),joker)
+		var matches := 0
+		for tile in hands[p]:
+			var other = Rules.effective(tile,joker)
+			if not other.wild and (candidate.number == other.number or (candidate.color == other.color and absi(candidate.number-other.number) <= 2)):
+				matches += 1
+		if candidate.wild or matches >= (3 if difficulty == 1 else 2):
+			if draw_tile(p,true):
+				return true
+	return draw_tile(p) or draw_tile(p,true)
